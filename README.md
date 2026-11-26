@@ -13,7 +13,9 @@ Scan credit-card statements and related documents with the phone camera and file
 ## Build
 - Android Studio (Ladybug or newer): **Open** this folder → Run.
 - Command line: `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
-- CI: every change builds an APK, downloadable from the GitHub Actions run (**rt-scanner-debug-apk**).
+- CI: every push builds an APK, downloadable from the Actions run (**rt-scanner-debug-apk**).
+
+The portal this app talks to lives in [REPUTATION-TENABILITY-CONSUMER-PORTAL](https://github.com/cluen8htz-lgtm/REPUTATION-TENABILITY-CONSUMER-PORTAL) (`api/mobile-route.ts`).
 
 The portal address defaults to the live Railway site. Override it with `./gradlew assembleDebug -PportalUrl=https://your-domain`.
 
