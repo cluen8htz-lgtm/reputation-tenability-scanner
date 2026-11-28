@@ -64,6 +64,19 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         return json.getString("token") to name
     }
 
+    /** Finish "Continue with Google": trade the one-time code (and our verifier) for a session token. */
+    suspend fun googleExchange(code: String, verifier: String): Pair<String, String> {
+        val body = JSONObject().put("code", code).put("verifier", verifier).toString()
+            .toRequestBody("application/json".toMediaType())
+        val json = call(Request.Builder().url("$baseUrl/api/mobile/google/exchange").post(body).build())
+        val user = json.getJSONObject("user")
+        val name = user.optString("name").ifBlank { user.optString("username") }
+        return json.getString("token") to name
+    }
+
+    fun googleStartUrl(challenge: String): String =
+        "$baseUrl/api/oauth/google/start?intent=signin&app_challenge=$challenge"
+
     suspend fun categories(): List<Category> {
         val json = call(Request.Builder().url("$baseUrl/api/mobile/categories").build())
         val arr = json.getJSONArray("categories")

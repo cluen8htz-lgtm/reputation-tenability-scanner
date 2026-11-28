@@ -1,5 +1,6 @@
 package com.reputationtenability.scanner
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,11 +16,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) intent?.data?.let(vm::handleAuthRedirect)
         setContent {
             RTTheme {
                 val state by vm.state.collectAsStateWithLifecycle()
                 AppRoot(vm, state)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.let(vm::handleAuthRedirect)
     }
 }

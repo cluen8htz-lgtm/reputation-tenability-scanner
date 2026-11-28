@@ -1,6 +1,8 @@
 package com.reputationtenability.scanner.ui
 
 import android.app.Activity
+import androidx.compose.ui.graphics.Color
+import androidx.browser.customtabs.CustomTabsIntent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -117,8 +119,22 @@ fun LoginScreen(vm: ScannerViewModel, state: UiState) {
         Spacer(Modifier.height(12.dp))
         Text("Scan statements straight into your file.", fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
         Spacer(Modifier.height(8.dp))
-        Text("Sign in with the same username or email and password you use on the website.", color = Muted)
+        Text("Sign in with Google, or with the same username or email and password you use on the website.", color = Muted)
         Spacer(Modifier.height(28.dp))
+        val context = LocalContext.current
+        OutlinedButton(
+            onClick = { CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(vm.beginGoogleSignIn())) },
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, Muted)
+        ) {
+            Text("G", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color(0xFF4285F4))
+            Spacer(Modifier.width(10.dp))
+            Text("Continue with Google", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("or use your username", color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = identifier, onValueChange = { identifier = it }, label = { Text("Username or email") },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -138,7 +154,7 @@ fun LoginScreen(vm: ScannerViewModel, state: UiState) {
         ) { Text("Sign in", fontWeight = FontWeight.Bold) }
         Spacer(Modifier.height(16.dp))
         Text(
-            "No account yet? Create one on the website first. Signed in with Google there? Choose a username and password under Account to use this app.",
+            "No account yet? Continue with Google to create one, or sign up on the website.",
             color = Muted, fontSize = 12.sp
         )
     }
