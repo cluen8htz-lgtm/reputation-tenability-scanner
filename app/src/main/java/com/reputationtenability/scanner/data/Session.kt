@@ -24,5 +24,10 @@ class Session(context: Context) {
         get() = prefs.getString("name", null)
         set(value) = prefs.edit().putString("name", value).apply()
 
+    /** PKCE-style verifier for a Google sign-in that is in progress in the browser. */
+    var pendingGoogleVerifier: String?
+        get() = prefs.getString("google_verifier", null)
+        set(value) = prefs.edit().apply { if (value == null) remove("google_verifier") else putString("google_verifier", value) }.apply()
+
     fun clear() = prefs.edit().clear().apply()
 }

@@ -4,6 +4,9 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Base64
+import java.security.MessageDigest
+import java.security.SecureRandom
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.reputationtenability.scanner.data.ApiException
@@ -87,6 +90,41 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         if (identifier.isBlank() || password.isBlank()) return showError("Enter your username or email and password.")
         launchBusy("Signing in…") {
             val (token, name) = api.login(identifier.trim(), password)
+            session.token = token
+            session.displayName = name
+            _state.update { it.copy(screen = Screen.Scan, userName = name) }
+        }
+    }
+
+    /** Start Google sign-in: returns the portal URL to open in a Custom Tab. */
+    fun beginGoogleSignIn(): String {
+        val bytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
+        val verifier = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        session.pendingGoogleVerifier = verifier
+        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
+        val challenge = Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        return api.googleStartUrl(challenge)
+    }
+
+    /** Handle rtscanner://auth?code=… or ?error=… coming back from the browser. */
+    fun handleAuthRedirect(uri: Uri) {
+        if (uri.scheme != "rtscanner" || uri.host != "auth") return
+        val verifier = session.pendingGoogleVerifier
+        session.pendingGoogleVerifier = null
+        val error = uri.getQueryParameter("error")
+        val code = uri.getQueryParameter("code")
+        if (error != null || code == null || verifier == null) {
+            return showError(
+                when (error) {
+                    "google_cancelled" -> "Google sign-in was cancelled."
+                    "invite_only" -> "This portal is invitation-only. Ask Reputation Tenability for an invitation first."
+                    "google_unavailable" -> "Google sign-in isn't available right now. Use your username and password."
+                    else -> "Google sign-in didn't finish. Please try again."
+                }
+            )
+        }
+        launchBusy("Signing in with Google…") {
+            val (token, name) = api.googleExchange(code, verifier)
             session.token = token
             session.displayName = name
             _state.update { it.copy(screen = Screen.Scan, userName = name) }

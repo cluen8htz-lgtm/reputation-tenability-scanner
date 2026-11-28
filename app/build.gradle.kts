@@ -62,4 +62,6 @@ dependencies {
     // Networking + encrypted token storage
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.0.0")
+    // Google sign-in runs on the portal website in a Custom Tab, then hands back to the app
+    implementation("androidx.browser:browser:1.8.0")
 }
