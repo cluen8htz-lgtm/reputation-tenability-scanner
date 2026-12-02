@@ -10,7 +10,10 @@ import java.security.SecureRandom
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.reputationtenability.scanner.data.ApiException
+import com.reputationtenability.scanner.data.CallEntry
 import com.reputationtenability.scanner.data.Category
+import com.reputationtenability.scanner.data.PhoneCall
+import com.reputationtenability.scanner.data.recentPhoneCalls
 import com.reputationtenability.scanner.data.Exhibit
 import com.reputationtenability.scanner.data.FiledExhibit
 import com.reputationtenability.scanner.data.PortalApi
@@ -28,7 +31,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class Screen { Login, Scan, Exhibits }
+enum class Screen { Login, Scan, Exhibits, Calls }
 
 data class UiState(
     val screen: Screen = Screen.Login,
@@ -42,7 +45,9 @@ data class UiState(
     val isFirstStatement: Boolean = false,
     val pages: List<Uri> = emptyList(),
     val receipt: FiledExhibit? = null,
-    val exhibits: List<Exhibit> = emptyList()
+    val exhibits: List<Exhibit> = emptyList(),
+    val calls: List<CallEntry> = emptyList(),
+    val phoneCalls: List<PhoneCall>? = null
 )
 
 val DEFAULT_CATEGORIES = listOf(
@@ -84,7 +89,56 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun go(screen: Screen) {
         _state.update { it.copy(screen = screen, error = null) }
         if (screen == Screen.Exhibits) refreshExhibits()
+        if (screen == Screen.Calls) refreshCalls()
     }
+
+    // ── Call log (synced to the portal's Call log page) ──────────────────
+    fun refreshCalls() {
+        val token = session.token ?: return logout()
+        launchBusy("Loading call log…") {
+            val list = api.calls(token)
+            _state.update { it.copy(calls = list) }
+        }
+    }
+
+    /** Saves a new entry (id == 0) or edits an existing one; edits show on the website too. */
+    fun saveCall(entry: CallEntry, onSaved: () -> Unit) {
+        val token = session.token ?: return logout()
+        if (entry.collectorName.trim().length < 2) return showError("Enter who called (at least 2 characters).")
+        if (entry.summary.trim().length < 3) return showError("Add a short summary of what was said.")
+        launchBusy("Saving…") {
+            val clean = entry.copy(
+                collectorName = entry.collectorName.trim(),
+                phoneNumber = entry.phoneNumber?.trim()?.ifBlank { null },
+                summary = entry.summary.trim(),
+                notes = entry.notes?.trim()?.ifBlank { null }
+            )
+            val saved = if (clean.id == 0) api.createCall(token, clean) else api.updateCall(token, clean)
+            _state.update { s ->
+                val rest = s.calls.filterNot { it.id == saved.id }
+                s.copy(calls = (rest + saved).sortedWith(compareByDescending<CallEntry> { it.calledAt }.thenByDescending { it.id }))
+            }
+            onSaved()
+        }
+    }
+
+    fun deleteCall(id: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Deleting…") {
+            api.deleteCall(token, id)
+            _state.update { s -> s.copy(calls = s.calls.filterNot { it.id == id }) }
+        }
+    }
+
+    fun loadPhoneCalls() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { runCatching { recentPhoneCalls(getApplication()) } }
+            list.onSuccess { calls -> _state.update { it.copy(phoneCalls = calls) } }
+                .onFailure { showError("Couldn't read your phone's call history.") }
+        }
+    }
+
+    fun closePhoneCalls() = _state.update { it.copy(phoneCalls = null) }
 
     fun login(identifier: String, password: String) {
         if (identifier.isBlank() || password.isBlank()) return showError("Enter your username or email and password.")

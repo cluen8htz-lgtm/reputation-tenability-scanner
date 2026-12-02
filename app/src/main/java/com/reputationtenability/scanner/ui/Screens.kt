@@ -74,10 +74,20 @@ import kotlinx.coroutines.withContext
 fun AppRoot(vm: ScannerViewModel, state: UiState) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.systemBarsPadding().imePadding()) {
-            when (state.screen) {
-                Screen.Login -> LoginScreen(vm, state)
-                Screen.Scan -> ScanScreen(vm, state)
-                Screen.Exhibits -> ExhibitsScreen(vm, state)
+            if (state.screen == Screen.Login) {
+                LoginScreen(vm, state)
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        when (state.screen) {
+                            Screen.Scan -> ScanScreen(vm, state)
+                            Screen.Exhibits -> ExhibitsScreen(vm, state)
+                            Screen.Calls -> CallLogScreen(vm, state)
+                            Screen.Login -> Unit
+                        }
+                    }
+                    BottomTabs(state.screen, vm::go)
+                }
             }
             if (state.busy) BusyOverlay(state.busyLabel)
             state.error?.let { msg ->
@@ -93,7 +103,7 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
 }
 
 @Composable
-private fun Eyebrow(text: String) =
+internal fun Eyebrow(text: String) =
     Text(text.uppercase(), color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
 
 @Composable

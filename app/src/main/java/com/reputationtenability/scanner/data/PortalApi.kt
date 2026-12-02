@@ -26,6 +26,17 @@ data class Exhibit(
 )
 data class FiledExhibit(val exhibitLabel: String, val folder: String, val message: String, val analysisQueued: Boolean)
 
+/** A collection-call note in the portal's Call log (same record the website shows). Never audio. */
+data class CallEntry(
+    val id: Int,
+    val collectorName: String,
+    val phoneNumber: String?,
+    val calledAt: String,      // "YYYY-MM-DDTHH:mm", the client's local time
+    val direction: String,     // "incoming" | "outgoing"
+    val summary: String,
+    val notes: String?
+)
+
 class ApiException(message: String, val unauthorized: Boolean = false) : Exception(message)
 
 /** Talks to the Reputation Tenability portal's /api/mobile endpoints. */
@@ -99,6 +110,45 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
                 )
             }
         }
+    }
+
+    private fun JSONObject.str(key: String) = optString(key).takeIf { !isNull(key) && it.isNotBlank() }
+
+    private fun JSONObject.toCall() = CallEntry(
+        id = getInt("id"),
+        collectorName = getString("collectorName"),
+        phoneNumber = str("phoneNumber"),
+        calledAt = getString("calledAt"),
+        direction = optString("direction", "incoming"),
+        summary = optString("summary"),
+        notes = str("notes")
+    )
+
+    private fun CallEntry.toJson(): JSONObject = JSONObject()
+        .put("collectorName", collectorName)
+        .put("phoneNumber", phoneNumber ?: "")
+        .put("calledAt", calledAt)
+        .put("direction", direction)
+        .put("summary", summary)
+        .put("notes", notes ?: "")
+
+    private fun JSONObject.body() = toString().toRequestBody("application/json".toMediaType())
+
+    suspend fun calls(token: String): List<CallEntry> {
+        val arr = call(authed("/api/mobile/calls", token).build()).getJSONArray("calls")
+        return List(arr.length()) { arr.getJSONObject(it).toCall() }
+    }
+
+    suspend fun createCall(token: String, entry: CallEntry): CallEntry =
+        call(authed("/api/mobile/calls", token).post(entry.toJson().put("consentAcknowledged", true).body()).build())
+            .getJSONObject("call").toCall()
+
+    suspend fun updateCall(token: String, entry: CallEntry): CallEntry =
+        call(authed("/api/mobile/calls/${entry.id}", token).patch(entry.toJson().body()).build())
+            .getJSONObject("call").toCall()
+
+    suspend fun deleteCall(token: String, id: Int) {
+        call(authed("/api/mobile/calls/$id", token).delete().build())
     }
 
     suspend fun uploadExhibit(
