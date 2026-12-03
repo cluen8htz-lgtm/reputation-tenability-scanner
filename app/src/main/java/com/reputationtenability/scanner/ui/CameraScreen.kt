@@ -269,7 +269,7 @@ fun CameraScreen(vm: ScannerViewModel, state: UiState) {
         }
 
         // Single page | Multiple pages (locked once photos are taken)
-        Text("Multiple scan · up to ${ScannerViewModel.MAX_PAGES} pages", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        PillRow(ScanMode.entries, state.mode, { it.label }, { if (state.shots.isEmpty()) vm.setMode(it) }, Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(8.dp))
 
         // Viewfinder with grid and the live page outline
