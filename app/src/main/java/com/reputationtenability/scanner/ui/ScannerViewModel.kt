@@ -85,6 +85,8 @@ data class UiState(
     val shotsAppend: Boolean = false,
     val docTitle: String = "",
     val format: OutFormat = OutFormat.IMAGE,
+    /** Print "1/3", "2/3"… at the bottom of each PDF page (export, print and portal filing). */
+    val pageNumbers: Boolean = true,
     val pageIndex: Int = 0,
     val ocr: Map<String, OcrPage> = emptyMap(),
     val ocrLoading: Set<String> = emptySet(),
@@ -249,6 +251,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── Scanner: the open document ───────────────────────────────────────
     fun rename(title: String) = _state.update { it.copy(docTitle = title.trim().take(80).ifBlank { it.docTitle }) }
+    fun setPageNumbers(on: Boolean) = _state.update { it.copy(pageNumbers = on) }
     fun setFormat(value: OutFormat) = _state.update { it.copy(format = value) }
     fun setPageIndex(i: Int) = _state.update { it.copy(pageIndex = i.coerceIn(0, maxOf(0, it.pages.size - 1))) }
     fun setFilter(i: Int, f: PageFilter) = editPage(i) { it.copy(filter = f) }
@@ -407,7 +410,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     private fun buildPdf(pages: List<DocPage>, out: File) {
         val bitmaps = pages.map { PageRender.process(resolver, it.uri, it.rotation, it.filter, 2000, it.quad) }
         try {
-            pdf.createPdfFromBitmaps(bitmaps, out, PdfEngine.PageSize.LETTER, quality = 85)
+            pdf.createPdfFromBitmaps(bitmaps, out, PdfEngine.PageSize.LETTER, quality = 85, pageNumbers = _state.value.pageNumbers)
         } finally {
             bitmaps.forEach { it.recycle() }
         }
