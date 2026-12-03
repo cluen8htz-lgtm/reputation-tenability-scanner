@@ -21,6 +21,7 @@ import com.reputationtenability.scanner.data.Exhibit
 import com.reputationtenability.scanner.data.FiledExhibit
 import com.reputationtenability.scanner.data.PortalApi
 import com.reputationtenability.scanner.data.Session
+import com.reputationtenability.scanner.doc.DocDetect
 import com.reputationtenability.scanner.doc.OcrPage
 import com.reputationtenability.scanner.doc.OcrService
 import com.reputationtenability.scanner.doc.OfficeWriter
@@ -37,7 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Screen { Login, Scan, Document, Exhibits, Calls }
+enum class Screen { Login, Scan, Camera, Document, Exhibits, Calls }
 
 enum class ScanMode(val label: String, val pageLimit: Int) { SINGLE("Single page", 1), MULTIPLE("Multiple pages", 30) }
 
@@ -54,9 +55,12 @@ enum class OutFormat(val label: String, val ext: String, val mime: String) {
     EXCEL("Excel", "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 }
 
-/** One page of the open document: the captured image plus the edits applied to it. */
-data class DocPage(val uri: Uri, val filter: PageFilter = PageFilter.ORIGINAL, val rotation: Int = 0) {
-    val ocrKey: String get() = "$uri#$rotation"
+/**
+ * One page of the open document: the captured image plus the edits applied to it.
+ * [quad] = page corners (normalised TL, TR, BR, BL) to flatten; null = use the whole image.
+ */
+data class DocPage(val uri: Uri, val filter: PageFilter = PageFilter.ORIGINAL, val rotation: Int = 0, val quad: List<Float>? = null) {
+    val ocrKey: String get() = "$uri#$rotation#${quad?.joinToString(",") { "%.3f".format(java.util.Locale.US, it) } ?: "full"}"
 }
 
 data class ShareRequest(val files: List<File>, val mime: String, val title: String)
@@ -75,6 +79,10 @@ data class UiState(
     val mode: ScanMode = ScanMode.MULTIPLE,
     val preset: Preset = Preset.QUICK,
     val pages: List<DocPage> = emptyList(),
+    /** Photos taken on the camera screen that haven't been added to the document yet. */
+    val shots: List<DocPage> = emptyList(),
+    /** The camera was opened from "+ Add pages" (shots are appended to the open document). */
+    val shotsAppend: Boolean = false,
     val docTitle: String = "",
     val format: OutFormat = OutFormat.IMAGE,
     val pageIndex: Int = 0,
@@ -139,21 +147,65 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setMode(value: ScanMode) = _state.update { it.copy(mode = value) }
     fun setPreset(value: Preset) = _state.update { it.copy(preset = value) }
 
-    /** Pages arrived from the camera scanner. [append] adds to the open document ("Add pages"). */
+    /** Pages arrived from Google's scanner or the importer. [append] adds to the open document ("Add pages"). */
     fun onScanned(uris: List<Uri>, append: Boolean) {
         if (uris.isEmpty()) return
+        addPages(uris.map { DocPage(it, _state.value.preset.defaultFilter) }, append)
+    }
+
+    private fun addPages(added: List<DocPage>, append: Boolean) {
+        if (added.isEmpty()) return
         _state.update { s ->
-            val added = uris.map { DocPage(it, s.preset.defaultFilter) }
             val keep = if (append) s.pages else emptyList()
             s.copy(
                 pages = (keep + added).take(MAX_PAGES),
                 pageIndex = if (append) keep.size.coerceAtMost(MAX_PAGES - 1) else 0,
                 docTitle = if (append && s.docTitle.isNotBlank()) s.docTitle else ScanNaming.autoName(),
                 format = if (append) s.format else OutFormat.IMAGE,
-                screen = Screen.Document, receipt = null, error = null
+                screen = Screen.Document, receipt = null, error = null, shots = emptyList()
             )
         }
     }
+
+    // ── Scanner: our own camera screen ───────────────────────────────────
+    /** Pages the camera may still take: the mode's limit and the 30-page document limit. */
+    fun cameraRoom(s: UiState = _state.value): Int {
+        val base = if (s.shotsAppend) s.pages.size else 0
+        return minOf(s.mode.pageLimit, MAX_PAGES - base) - s.shots.size
+    }
+
+    fun openCamera(append: Boolean) {
+        val s = _state.value
+        if (append && s.pages.size >= MAX_PAGES) return showError("A document can have up to $MAX_PAGES pages.")
+        _state.update { it.copy(screen = Screen.Camera, shots = emptyList(), shotsAppend = append && it.pages.isNotEmpty(), error = null, receipt = null) }
+    }
+
+    /** A photo was saved by the camera; [quad] is the page outline seen at that moment (upright, normalised). */
+    fun onCaptured(file: File, quad: List<Float>?) {
+        _state.update { s -> s.copy(shots = s.shots + DocPage(Uri.fromFile(file), s.preset.defaultFilter, 0, quad)) }
+        if (cameraRoom() <= 0) finishCapture()
+    }
+
+    fun undoLastShot() = _state.update { s -> s.copy(shots = s.shots.dropLast(1)) }
+
+    /** "Next": the photos become pages of the document. */
+    fun finishCapture() {
+        val s = _state.value
+        if (s.shots.isEmpty()) return closeCamera()
+        addPages(s.shots, s.shotsAppend)
+    }
+
+    fun closeCamera() = _state.update { s ->
+        s.copy(shots = emptyList(), screen = if (s.shotsAppend && s.pages.isNotEmpty()) Screen.Document else Screen.Scan)
+    }
+
+    /** Small upright image for the camera's last-shot thumbnail. */
+    suspend fun thumbnail(uri: Uri): Bitmap = withContext(Dispatchers.IO) { PageRender.load(resolver, uri, 240) }
+
+    /** Upright, un-cropped page image for the corner editor. */
+    suspend fun original(page: DocPage): Bitmap = withContext(Dispatchers.IO) { PageRender.load(resolver, page.uri, 1400) }
+
+    fun setQuad(i: Int, quad: List<Float>?) = editPage(i) { it.copy(quad = quad?.takeUnless(DocDetect::isFull)) }
 
     /** "Convert file": photos and/or PDFs from the phone become pages of a new document. */
     fun importFiles(uris: List<Uri>, append: Boolean) {
@@ -179,7 +231,12 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
                 out
             }
             if (pages.isEmpty()) throw IllegalStateException("Choose photos or a PDF.")
-            onScanned(pages, append)
+            if (_state.value.screen == Screen.Camera) {
+                // Imported from the camera screen: they join the photos taken so far.
+                val room = cameraRoom()
+                _state.update { s -> s.copy(shots = s.shots + pages.take(maxOf(0, room)).map { DocPage(it, s.preset.defaultFilter) }) }
+                if (cameraRoom() <= 0) finishCapture()
+            } else onScanned(pages, append)
         }
     }
 
@@ -211,7 +268,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Preview-sized image of a page with its edits (for the viewer). */
     suspend fun preview(page: DocPage): Bitmap = withContext(Dispatchers.IO) {
-        PageRender.process(resolver, page.uri, page.rotation, page.filter, 1600)
+        PageRender.process(resolver, page.uri, page.rotation, page.filter, 1600, page.quad)
     }
 
     /** Read a page's text in the background (Word/Excel preview). Cached per page + rotation. */
@@ -230,7 +287,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun readPage(page: DocPage): OcrPage {
         _state.value.ocr[page.ocrKey]?.let { return it }
         // Text is read from the un-filtered page (filters can erase faint text), at the page's rotation.
-        val bmp = withContext(Dispatchers.IO) { PageRender.process(resolver, page.uri, page.rotation, PageFilter.ORIGINAL, 2400) }
+        val bmp = withContext(Dispatchers.IO) { PageRender.process(resolver, page.uri, page.rotation, PageFilter.ORIGINAL, 2400, page.quad) }
         try {
             val r = ocrService.read(bmp)
             _state.update { it.copy(ocr = it.ocr + (page.ocrKey to r)) }
@@ -317,7 +374,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         return when (format) {
             OutFormat.IMAGE -> withContext(Dispatchers.IO) {
                 s.pages.mapIndexed { i, p ->
-                    val bmp = PageRender.process(resolver, p.uri, p.rotation, p.filter, 2400)
+                    val bmp = PageRender.process(resolver, p.uri, p.rotation, p.filter, 2400, p.quad)
                     val f = File(dir, if (s.pages.size == 1) "$base.jpg" else "${base}_p${i + 1}.jpg")
                     PageRender.saveJpeg(bmp, f, 92); bmp.recycle(); f
                 }
@@ -341,7 +398,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun buildPdf(pages: List<DocPage>, out: File) {
-        val bitmaps = pages.map { PageRender.process(resolver, it.uri, it.rotation, it.filter, 2000) }
+        val bitmaps = pages.map { PageRender.process(resolver, it.uri, it.rotation, it.filter, 2000, it.quad) }
         try {
             pdf.createPdfFromBitmaps(bitmaps, out, PdfEngine.PageSize.LETTER, quality = 85)
         } finally {

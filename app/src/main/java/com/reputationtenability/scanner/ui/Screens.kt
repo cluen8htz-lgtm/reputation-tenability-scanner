@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reputationtenability.scanner.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -79,13 +80,14 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
                     Box(Modifier.weight(1f)) {
                         when (state.screen) {
                             Screen.Scan -> ScanScreen(vm, state)
+                            Screen.Camera -> CameraScreen(vm, state)
                             Screen.Document -> DocumentScreen(vm, state)
                             Screen.Exhibits -> ExhibitsScreen(vm, state)
                             Screen.Calls -> CallLogScreen(vm, state)
                             Screen.Login -> Unit
                         }
                     }
-                    if (state.screen != Screen.Document) BottomTabs(state.screen, vm::go)
+                    if (state.screen != Screen.Document && state.screen != Screen.Camera) BottomTabs(state.screen, vm::go)
                 }
             }
             if (state.busy) BusyOverlay(state.busyLabel)
@@ -219,7 +221,7 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(RtIcons.Photos, "Import photos or a PDF", enabled = !state.busy) { importFiles(false) }
             Surface(
-                onClick = { if (state.preset == Preset.CONVERT) importFiles(false) else startScan(false) },
+                onClick = { if (state.preset == Preset.CONVERT) importFiles(false) else vm.openCamera(false) },
                 enabled = !state.busy,
                 shape = CircleShape, color = Color.White, border = BorderStroke(5.dp, Gold),
                 modifier = Modifier.size(92.dp)
@@ -237,14 +239,13 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
         Spacer(Modifier.height(22.dp))
 
         // Preset tabs: Quick scan | Clean text | Convert file
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Preset.entries.forEach { p ->
-                TextButton(onClick = { vm.setPreset(p) }) {
-                    Text(p.label, color = if (p == state.preset) Gold else Muted, fontWeight = if (p == state.preset) FontWeight.Bold else FontWeight.Normal)
-                }
+        PresetTabs(state.preset, vm::setPreset)
+        Text(state.preset.blurb, color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+        if (state.preset != Preset.CONVERT) {
+            TextButton(onClick = { startScan(false) }, enabled = !state.busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Use Google's scanner instead", color = Muted, fontSize = 12.sp)
             }
         }
-        Text(state.preset.blurb, color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
         Spacer(Modifier.height(18.dp))
         Text(
             "Tip: lay the page flat on a dark surface with even light. The scanner finds the edges, flattens the page, and lets you retake or crop before you finish.",
@@ -257,6 +258,7 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
             color = Muted, fontSize = 12.sp
         )
         TextButton(onClick = vm::logout) { Text("Sign out") }
+        Text("RT Scanner version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 11.sp)
     }
 }
 

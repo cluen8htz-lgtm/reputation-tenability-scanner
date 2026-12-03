@@ -76,7 +76,14 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
-    // Google ML Kit document scanner: edge detection, perspective crop, multi-page, no camera permission needed
+    // Our own camera screen (live edge outline, grid, torch, multi-page). Apache 2.0.
+    val cameraX = "1.4.1"
+    implementation("androidx.camera:camera-core:$cameraX")
+    implementation("androidx.camera:camera-camera2:$cameraX")
+    implementation("androidx.camera:camera-lifecycle:$cameraX")
+    implementation("androidx.camera:camera-view:$cameraX")
+
+    // Google ML Kit document scanner (kept as an option): edge detection, perspective crop, multi-page, no camera permission needed
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
     // On-device text recognition for Extract text, Word and Excel (model delivered by Play services)
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
