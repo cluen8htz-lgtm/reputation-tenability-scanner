@@ -27,7 +27,11 @@ jobs:
         if: env.HAS_KEY == 'true'
         env:
           RT_KEYSTORE_BASE64: ${{ secrets.RT_KEYSTORE_BASE64 }}
-        run: echo "$RT_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/rt-release.jks"
+        # Strip spaces/line breaks a phone paste can add, then report only the length.
+        run: |
+          clean=$(printf %s "$RT_KEYSTORE_BASE64" | tr -d ' \r\n\t')
+          echo "Keystore secret length after cleanup: ${#clean} characters"
+          printf %s "$clean" | base64 -d > "$RUNNER_TEMP/rt-release.jks"
       - name: Build signed release APK
         if: env.HAS_KEY == 'true'
         env:
@@ -56,7 +60,7 @@ jobs:
       # downloads the newest app:
       # https://github.com/cluen8htz-lgtm/reputation-tenability-scanner/releases/latest/download/RT-Scanner.apk
       - name: Publish release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
