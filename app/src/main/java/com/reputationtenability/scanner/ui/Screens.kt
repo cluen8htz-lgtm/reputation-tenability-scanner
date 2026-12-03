@@ -219,7 +219,7 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ScanChoice("Single scan", "One page. Scan, check it, save as PDF.", "1", !state.busy, Modifier.weight(1f)) { vm.startScan(ScanMode.SINGLE) }
-            ScanChoice("Multiple scan", "Several pages combined into one PDF.", "1-30", !state.busy, Modifier.weight(1f)) { vm.startScan(ScanMode.MULTIPLE) }
+            ScanChoice("Multiple scan", "Up to 20 pages combined into one PDF.", "1-20", !state.busy, Modifier.weight(1f)) { vm.startScan(ScanMode.MULTIPLE) }
         }
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = { importFiles(false) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
