@@ -40,7 +40,7 @@ import java.io.File
 
 enum class Screen { Login, Scan, Camera, Document, Exhibits, Calls }
 
-enum class ScanMode(val label: String, val pageLimit: Int) { SINGLE("Single page", 1), MULTIPLE("Multiple pages", 30) }
+enum class ScanMode(val label: String, val pageLimit: Int) { SINGLE("Single page", 1), MULTIPLE("Multiple pages", 20) }
 
 enum class Preset(val label: String, val blurb: String, val defaultFilter: PageFilter) {
     QUICK("Quick scan", "Point and shoot. Edges are found and the page is flattened automatically.", PageFilter.ORIGINAL),
@@ -169,7 +169,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ── Scanner: our own camera screen ───────────────────────────────────
-    /** Pages the camera may still take: the mode's limit and the 30-page document limit. */
+    /** Pages the camera may still take: the mode's limit and the 20-page document limit. */
     fun cameraRoom(s: UiState = _state.value): Int {
         val base = if (s.shotsAppend) s.pages.size else 0
         return minOf(s.mode.pageLimit, MAX_PAGES - base) - s.shots.size
@@ -546,7 +546,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        const val MAX_PAGES = 30
+        const val MAX_PAGES = 20
     }
 
     private fun launchBusy(label: String, block: suspend () -> Unit) {
