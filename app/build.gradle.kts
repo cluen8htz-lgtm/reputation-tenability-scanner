@@ -16,7 +16,7 @@ android {
         versionName = "1.0.0"
         // The portal this app files exhibits into. Override per build with -PportalUrl=https://...
         val portalUrl = (project.findProperty("portalUrl") as String?)
-            ?: "https://portal-production-05b34530.up.railway.app"
+            ?: "https://www.reputation-tenability.com"
         buildConfigField("String", "PORTAL_URL", "\"$portalUrl\"")
     }
 
