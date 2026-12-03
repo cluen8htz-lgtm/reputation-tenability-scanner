@@ -1,9 +1,12 @@
 package com.reputationtenability.scanner.ui
 
 import android.app.Application
+import android.content.ContentValues
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -18,6 +21,12 @@ import com.reputationtenability.scanner.data.Exhibit
 import com.reputationtenability.scanner.data.FiledExhibit
 import com.reputationtenability.scanner.data.PortalApi
 import com.reputationtenability.scanner.data.Session
+import com.reputationtenability.scanner.doc.OcrPage
+import com.reputationtenability.scanner.doc.OcrService
+import com.reputationtenability.scanner.doc.OfficeWriter
+import com.reputationtenability.scanner.doc.PageFilter
+import com.reputationtenability.scanner.doc.PageRender
+import com.reputationtenability.scanner.doc.ScanNaming
 import com.reputationtenability.scanner.pdf.PdfEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,11 +36,31 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-enum class Screen { Login, Scan, Exhibits, Calls }
+enum class Screen { Login, Scan, Document, Exhibits, Calls }
+
+enum class ScanMode(val label: String, val pageLimit: Int) { SINGLE("Single page", 1), MULTIPLE("Multiple pages", 30) }
+
+enum class Preset(val label: String, val blurb: String, val defaultFilter: PageFilter) {
+    QUICK("Quick scan", "Point and shoot. Edges are found and the page is flattened automatically.", PageFilter.ORIGINAL),
+    CLEAN("Clean text", "For letters, forms and statements: whiter paper and sharper text.", PageFilter.MAGIC),
+    CONVERT("Convert file", "Pick photos or a PDF already on your phone and turn them into Image, PDF, Word or Excel.", PageFilter.ORIGINAL)
+}
+
+enum class OutFormat(val label: String, val ext: String, val mime: String) {
+    IMAGE("Image", "jpg", "image/jpeg"),
+    PDF("PDF", "pdf", "application/pdf"),
+    WORD("Word", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    EXCEL("Excel", "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+}
+
+/** One page of the open document: the captured image plus the edits applied to it. */
+data class DocPage(val uri: Uri, val filter: PageFilter = PageFilter.ORIGINAL, val rotation: Int = 0) {
+    val ocrKey: String get() = "$uri#$rotation"
+}
+
+data class ShareRequest(val files: List<File>, val mime: String, val title: String)
+data class PrintRequest(val pdf: File, val title: String, val pages: Int)
 
 data class UiState(
     val screen: Screen = Screen.Login,
@@ -43,7 +72,18 @@ data class UiState(
     val category: String = "statements",
     val cycle: String = "",
     val isFirstStatement: Boolean = false,
-    val pages: List<Uri> = emptyList(),
+    val mode: ScanMode = ScanMode.MULTIPLE,
+    val preset: Preset = Preset.QUICK,
+    val pages: List<DocPage> = emptyList(),
+    val docTitle: String = "",
+    val format: OutFormat = OutFormat.IMAGE,
+    val pageIndex: Int = 0,
+    val ocr: Map<String, OcrPage> = emptyMap(),
+    val ocrLoading: Set<String> = emptySet(),
+    val extracted: String? = null,
+    val share: ShareRequest? = null,
+    val print: PrintRequest? = null,
+    val notice: String? = null,
     val receipt: FiledExhibit? = null,
     val exhibits: List<Exhibit> = emptyList(),
     val calls: List<CallEntry> = emptyList(),
@@ -64,6 +104,9 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     private val api = PortalApi()
     private val session = Session(app)
     private val pdf = PdfEngine()
+    private val ocrService = OcrService()
+    private val resolver get() = getApplication<Application>().contentResolver
+    private val cache get() = getApplication<Application>().cacheDir
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -82,14 +125,233 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setCategory(value: String) = _state.update { it.copy(category = value) }
     fun setCycle(value: String) = _state.update { it.copy(cycle = value.take(40)) }
     fun setFirstStatement(value: Boolean) = _state.update { it.copy(isFirstStatement = value) }
-    fun setPages(uris: List<Uri>) = _state.update { it.copy(pages = uris, receipt = null) }
-    fun clearPages() = _state.update { it.copy(pages = emptyList()) }
+    fun clearPages() = _state.update { it.copy(pages = emptyList(), pageIndex = 0, screen = Screen.Scan) }
     fun showError(message: String) = _state.update { it.copy(error = message) }
 
     fun go(screen: Screen) {
         _state.update { it.copy(screen = screen, error = null) }
         if (screen == Screen.Exhibits) refreshExhibits()
         if (screen == Screen.Calls) refreshCalls()
+    }
+
+
+    // ── Scanner: capture options ─────────────────────────────────────────
+    fun setMode(value: ScanMode) = _state.update { it.copy(mode = value) }
+    fun setPreset(value: Preset) = _state.update { it.copy(preset = value) }
+
+    /** Pages arrived from the camera scanner. [append] adds to the open document ("Add pages"). */
+    fun onScanned(uris: List<Uri>, append: Boolean) {
+        if (uris.isEmpty()) return
+        _state.update { s ->
+            val added = uris.map { DocPage(it, s.preset.defaultFilter) }
+            val keep = if (append) s.pages else emptyList()
+            s.copy(
+                pages = (keep + added).take(MAX_PAGES),
+                pageIndex = if (append) keep.size.coerceAtMost(MAX_PAGES - 1) else 0,
+                docTitle = if (append && s.docTitle.isNotBlank()) s.docTitle else ScanNaming.autoName(),
+                format = if (append) s.format else OutFormat.IMAGE,
+                screen = Screen.Document, receipt = null, error = null
+            )
+        }
+    }
+
+    /** "Convert file": photos and/or PDFs from the phone become pages of a new document. */
+    fun importFiles(uris: List<Uri>, append: Boolean) {
+        if (uris.isEmpty()) return
+        launchBusy("Importing…") {
+            val pages = withContext(Dispatchers.IO) {
+                val dir = File(cache, "pages").apply { mkdirs() }
+                val out = mutableListOf<Uri>()
+                for (uri in uris) {
+                    val room = MAX_PAGES - out.size
+                    if (room <= 0) break
+                    val type = resolver.getType(uri).orEmpty()
+                    if (type == "application/pdf") {
+                        PageRender.pdfToImages(resolver, uri, dir, room).forEach { out += Uri.fromFile(it) }
+                    } else if (type.startsWith("image/")) {
+                        // Copy so the page stays readable after the picker's access expires.
+                        val f = File(dir, "import_${System.nanoTime()}.jpg")
+                        val bmp = PageRender.load(resolver, uri, 2400)
+                        PageRender.saveJpeg(bmp, f); bmp.recycle()
+                        out += Uri.fromFile(f)
+                    }
+                }
+                out
+            }
+            if (pages.isEmpty()) throw IllegalStateException("Choose photos or a PDF.")
+            onScanned(pages, append)
+        }
+    }
+
+    // ── Scanner: the open document ───────────────────────────────────────
+    fun rename(title: String) = _state.update { it.copy(docTitle = title.trim().take(80).ifBlank { it.docTitle }) }
+    fun setFormat(value: OutFormat) = _state.update { it.copy(format = value) }
+    fun setPageIndex(i: Int) = _state.update { it.copy(pageIndex = i.coerceIn(0, maxOf(0, it.pages.size - 1))) }
+    fun setFilter(i: Int, f: PageFilter) = editPage(i) { it.copy(filter = f) }
+    fun rotate(i: Int, degrees: Int) = editPage(i) { it.copy(rotation = ((it.rotation + degrees) % 360 + 360) % 360) }
+    fun setFilterAll(f: PageFilter) = _state.update { s -> s.copy(pages = s.pages.map { it.copy(filter = f) }) }
+
+    fun movePage(i: Int, delta: Int) = _state.update { s ->
+        val j = i + delta
+        if (i !in s.pages.indices || j !in s.pages.indices) return@update s
+        val list = s.pages.toMutableList(); val p = list.removeAt(i); list.add(j, p)
+        s.copy(pages = list, pageIndex = j)
+    }
+
+    fun deletePage(i: Int) = _state.update { s ->
+        if (i !in s.pages.indices) return@update s
+        val list = s.pages.toMutableList().also { it.removeAt(i) }
+        if (list.isEmpty()) s.copy(pages = list, pageIndex = 0, screen = Screen.Scan)
+        else s.copy(pages = list, pageIndex = i.coerceAtMost(list.size - 1))
+    }
+
+    private fun editPage(i: Int, change: (DocPage) -> DocPage) = _state.update { s ->
+        if (i !in s.pages.indices) s else s.copy(pages = s.pages.toMutableList().also { it[i] = change(it[i]) })
+    }
+
+    /** Preview-sized image of a page with its edits (for the viewer). */
+    suspend fun preview(page: DocPage): Bitmap = withContext(Dispatchers.IO) {
+        PageRender.process(resolver, page.uri, page.rotation, page.filter, 1600)
+    }
+
+    /** Read a page's text in the background (Word/Excel preview). Cached per page + rotation. */
+    fun ensureOcr(page: DocPage) {
+        val key = page.ocrKey
+        val s = _state.value
+        if (key in s.ocr || key in s.ocrLoading) return
+        _state.update { it.copy(ocrLoading = it.ocrLoading + key) }
+        viewModelScope.launch {
+            runCatching { readPage(page) }
+                .onSuccess { r -> _state.update { it.copy(ocr = it.ocr + (key to r), ocrLoading = it.ocrLoading - key) } }
+                .onFailure { _state.update { it.copy(ocrLoading = it.ocrLoading - key, error = "Couldn't read text on that page. Google Play services may still be downloading the text reader; try again in a minute.") } }
+        }
+    }
+
+    private suspend fun readPage(page: DocPage): OcrPage {
+        _state.value.ocr[page.ocrKey]?.let { return it }
+        // Text is read from the un-filtered page (filters can erase faint text), at the page's rotation.
+        val bmp = withContext(Dispatchers.IO) { PageRender.process(resolver, page.uri, page.rotation, PageFilter.ORIGINAL, 2400) }
+        try {
+            val r = ocrService.read(bmp)
+            _state.update { it.copy(ocr = it.ocr + (page.ocrKey to r)) }
+            return r
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    fun extractText(allPages: Boolean) {
+        val s = _state.value
+        if (s.pages.isEmpty()) return
+        launchBusy("Reading text…") {
+            val targets = if (allPages) s.pages else listOf(s.pages[s.pageIndex.coerceIn(s.pages.indices)])
+            val texts = targets.mapIndexed { i, p ->
+                _state.update { it.copy(busyLabel = "Reading text… page ${i + 1} of ${targets.size}") }
+                readPage(p).text
+            }
+            val joined = if (targets.size == 1) texts.first()
+            else texts.mapIndexed { i, t -> "— Page ${i + 1} —\n$t" }.joinToString("\n\n")
+            _state.update { it.copy(extracted = joined.ifBlank { "No text was found. Try a sharper, well-lit scan." }) }
+        }
+    }
+
+    fun dismissExtracted() = _state.update { it.copy(extracted = null) }
+    fun shareHandled() = _state.update { it.copy(share = null) }
+    fun printHandled() = _state.update { it.copy(print = null) }
+    fun dismissNotice() = _state.update { it.copy(notice = null) }
+
+    /** Build the export in the chosen format and open the share sheet. */
+    fun share(format: OutFormat) {
+        launchBusy("Preparing ${format.label}…") {
+            val files = buildExport(format)
+            _state.update { it.copy(share = ShareRequest(files, format.mime, it.docTitle)) }
+        }
+    }
+
+    /** Write a single-file export (PDF/Word/Excel) to a location the user picked. */
+    fun saveTo(format: OutFormat, target: Uri) {
+        launchBusy("Saving ${format.label}…") {
+            val file = buildExport(format).single()
+            withContext(Dispatchers.IO) {
+                resolver.openOutputStream(target)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    ?: throw IllegalStateException("Couldn't write to that location.")
+            }
+            _state.update { it.copy(notice = "Saved ${file.name}.") }
+        }
+    }
+
+    /** Images go to Pictures/RT Scanner (Android 10+). */
+    fun saveImagesToGallery() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return showError("Saving to the gallery needs Android 10 or newer. Use Share instead.")
+        launchBusy("Saving images…") {
+            val files = buildExport(OutFormat.IMAGE)
+            withContext(Dispatchers.IO) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) for (f in files) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, f.name)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/RT Scanner")
+                    }
+                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Couldn't save to the gallery.")
+                    resolver.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
+                }
+            }
+            _state.update { it.copy(notice = "Saved ${files.size} image(s) to Pictures/RT Scanner.") }
+        }
+    }
+
+    fun print() {
+        launchBusy("Preparing to print…") {
+            val pdfFile = buildExport(OutFormat.PDF).single()
+            _state.update { it.copy(print = PrintRequest(pdfFile, it.docTitle, it.pages.size)) }
+        }
+    }
+
+    /** Files for the chosen format, written to cache/exports (shared through FileProvider). */
+    private suspend fun buildExport(format: OutFormat): List<File> {
+        val s = _state.value
+        if (s.pages.isEmpty()) throw IllegalStateException("Scan at least one page first.")
+        val base = ScanNaming.safeFileName(s.docTitle, ScanNaming.autoName())
+        val dir = File(cache, "exports").apply { deleteRecursively(); mkdirs() }
+        return when (format) {
+            OutFormat.IMAGE -> withContext(Dispatchers.IO) {
+                s.pages.mapIndexed { i, p ->
+                    val bmp = PageRender.process(resolver, p.uri, p.rotation, p.filter, 2400)
+                    val f = File(dir, if (s.pages.size == 1) "$base.jpg" else "${base}_p${i + 1}.jpg")
+                    PageRender.saveJpeg(bmp, f, 92); bmp.recycle(); f
+                }
+            }
+            OutFormat.PDF -> listOf(withContext(Dispatchers.IO) { File(dir, "$base.pdf").also { buildPdf(s.pages, it) } })
+            OutFormat.WORD -> {
+                val texts = s.pages.mapIndexed { i, p ->
+                    _state.update { it.copy(busyLabel = "Reading text… page ${i + 1} of ${s.pages.size}") }
+                    readPage(p).text
+                }
+                listOf(withContext(Dispatchers.IO) { File(dir, "$base.docx").also { it.writeBytes(OfficeWriter.docx(s.docTitle, texts)) } })
+            }
+            OutFormat.EXCEL -> {
+                val sheets = s.pages.mapIndexed { i, p ->
+                    _state.update { it.copy(busyLabel = "Finding tables… page ${i + 1} of ${s.pages.size}") }
+                    "Page ${i + 1}" to readPage(p).rows
+                }
+                listOf(withContext(Dispatchers.IO) { File(dir, "$base.xlsx").also { it.writeBytes(OfficeWriter.xlsx(sheets)) } })
+            }
+        }
+    }
+
+    private fun buildPdf(pages: List<DocPage>, out: File) {
+        val bitmaps = pages.map { PageRender.process(resolver, it.uri, it.rotation, it.filter, 2000) }
+        try {
+            pdf.createPdfFromBitmaps(bitmaps, out, PdfEngine.PageSize.LETTER, quality = 85)
+        } finally {
+            bitmaps.forEach { it.recycle() }
+        }
+    }
+
+    override fun onCleared() {
+        ocrService.close()
+        super.onCleared()
     }
 
     // ── Call log (synced to the portal's Call log page) ──────────────────
@@ -198,43 +460,29 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Build one PDF from the scanned pages with PdfEngine, then file it as the next exhibit. */
+    /** Build one PDF from the document (with its filters) and file it as the next exhibit. */
     fun uploadScan() {
         val s = _state.value
         val token = session.token ?: return logout()
         if (s.pages.isEmpty()) return showError("Scan at least one page first.")
         launchBusy("Building PDF…") {
-            val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
-            val fileName = "RT-Scan-$stamp.pdf"
-            val out = File(getApplication<Application>().cacheDir, fileName)
-            withContext(Dispatchers.IO) {
-                val bitmaps = s.pages.map { decodeScaled(it) }
-                try {
-                    pdf.createPdfFromBitmaps(bitmaps, out, PdfEngine.PageSize.LETTER, quality = 85)
-                } finally {
-                    bitmaps.forEach { it.recycle() }
-                }
-            }
+            val fileName = ScanNaming.safeFileName(s.docTitle, ScanNaming.autoName()) + ".pdf"
+            val out = File(cache, fileName)
+            withContext(Dispatchers.IO) { buildPdf(s.pages, out) }
             _state.update { it.copy(busyLabel = "Uploading to your portal…") }
             try {
                 val filed = api.uploadExhibit(token, out, fileName, s.category, s.cycle, s.isFirstStatement)
-                _state.update { it.copy(receipt = filed, pages = emptyList(), cycle = "", isFirstStatement = false) }
+                _state.update {
+                    it.copy(receipt = filed, pages = emptyList(), pageIndex = 0, ocr = emptyMap(), cycle = "", isFirstStatement = false, screen = Screen.Scan)
+                }
             } finally {
                 out.delete()
             }
         }
     }
 
-    /** Decode a scanned page, downscaling large photos to keep memory in check (~2000px long edge). */
-    private fun decodeScaled(uri: Uri): Bitmap {
-        val resolver = getApplication<Application>().contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2000) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return resolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, opts) }
-            ?: throw ApiException("Could not read a scanned page. Please scan again.")
+    companion object {
+        const val MAX_PAGES = 30
     }
 
     private fun launchBusy(label: String, block: suspend () -> Unit) {

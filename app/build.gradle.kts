@@ -78,6 +78,8 @@ dependencies {
 
     // Google ML Kit document scanner: edge detection, perspective crop, multi-page, no camera permission needed
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
+    // On-device text recognition for Extract text, Word and Excel (model delivered by Play services)
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     // PDF creation (Apache 2.0)
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     // Networking + encrypted token storage
@@ -85,4 +87,6 @@ dependencies {
     implementation("androidx.security:security-crypto:1.0.0")
     // Google sign-in runs on the portal website in a Custom Tab, then hands back to the app
     implementation("androidx.browser:browser:1.8.0")
+
+    testImplementation("junit:junit:4.13.2")
 }
