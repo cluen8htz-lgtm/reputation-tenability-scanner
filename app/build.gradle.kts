@@ -51,6 +51,11 @@ android {
         compose = true
         buildConfig = true
     }
+    lint {
+        // Print lint findings into the CI log so release-blocking issues are visible.
+        textReport = true
+        textOutput = file("stdout")
+    }
     packaging {
         resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
     }
