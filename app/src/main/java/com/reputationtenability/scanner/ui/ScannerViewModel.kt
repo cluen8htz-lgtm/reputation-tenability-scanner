@@ -182,8 +182,6 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openCamera(append: Boolean) {
-        // Single scan was removed from the app: the camera always takes up to 20 pages.
-        _state.update { it.copy(mode = ScanMode.MULTIPLE) }
         val s = _state.value
         if (append && s.pages.size >= MAX_PAGES) return showError("A document can have up to $MAX_PAGES pages.")
         _state.update { it.copy(screen = Screen.Camera, shots = emptyList(), shotsAppend = append && it.pages.isNotEmpty(), error = null, receipt = null) }
