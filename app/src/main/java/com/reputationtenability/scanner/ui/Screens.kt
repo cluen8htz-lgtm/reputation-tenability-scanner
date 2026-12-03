@@ -188,6 +188,7 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Scanner")
                 Text("Hi${state.userName?.let { ", $it" } ?: ""}", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("Version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp)
             }
             TextButton(onClick = { vm.go(Screen.Exhibits) }) { Text("My exhibits") }
         }
@@ -213,35 +214,26 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
             Spacer(Modifier.height(16.dp))
         }
 
-        // Single page | Multiple pages
-        PillRow(ScanMode.entries, state.mode, { it.label }, vm::setMode, Modifier.align(Alignment.CenterHorizontally))
-        Spacer(Modifier.height(28.dp))
-
-        // Shutter row: import | big shutter | (spacer)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(RtIcons.Photos, "Import photos or a PDF", enabled = !state.busy) { importFiles(false) }
-            Surface(
-                onClick = { if (state.preset == Preset.CONVERT) importFiles(false) else vm.openCamera(false) },
-                enabled = !state.busy,
-                shape = CircleShape, color = Color.White, border = BorderStroke(5.dp, Gold),
-                modifier = Modifier.size(92.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.Icon(
-                        if (state.preset == Preset.CONVERT) RtIcons.Photos else RtIcons.Camera,
-                        contentDescription = if (state.preset == Preset.CONVERT) "Choose files to convert" else "Scan",
-                        tint = Ink, modifier = Modifier.size(34.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.size(52.dp))
+        // Step 1: choose Single or Multiple, then the camera opens.
+        Text("What are you scanning?", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ScanChoice("Single scan", "One page. Scan, check it, save as PDF.", "1", !state.busy, Modifier.weight(1f)) { vm.startScan(ScanMode.SINGLE) }
+            ScanChoice("Multiple scan", "Several pages combined into one PDF.", "1-30", !state.busy, Modifier.weight(1f)) { vm.startScan(ScanMode.MULTIPLE) }
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = { importFiles(false) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+            androidx.compose.material3.Icon(RtIcons.Photos, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Convert photos or a PDF already on your phone")
+        }
+        Spacer(Modifier.height(18.dp))
 
-        // Preset tabs: Quick scan | Clean text | Convert file
+        // Scan style used by the camera
+        Text("Scan style", color = Muted, fontSize = 12.sp)
         PresetTabs(state.preset, vm::setPreset)
         Text(state.preset.blurb, color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
-        if (state.preset != Preset.CONVERT) {
+        run {
             TextButton(onClick = { startScan(false) }, enabled = !state.busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Use Google's scanner instead", color = Muted, fontSize = 12.sp)
             }
@@ -259,6 +251,29 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
         )
         TextButton(onClick = vm::logout) { Text("Sign out") }
         Text("RT Scanner version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ScanChoice(title: String, blurb: String, badge: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = Card,
+        border = BorderStroke(2.dp, Gold), modifier = modifier.height(150.dp)
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = Gold, modifier = Modifier.size(40.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(RtIcons.Camera, contentDescription = null, tint = Ink, modifier = Modifier.size(22.dp))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Text(badge, color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(blurb, color = Muted, fontSize = 12.sp, lineHeight = 15.sp)
+        }
     }
 }
 

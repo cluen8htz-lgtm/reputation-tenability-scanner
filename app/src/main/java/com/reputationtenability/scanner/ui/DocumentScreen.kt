@@ -252,6 +252,18 @@ fun DocumentScreen(vm: ScannerViewModel, state: UiState) {
     var renaming by remember { mutableStateOf(false) }
     var askExtract by remember { mutableStateOf(false) }
     var cornersFor by remember { mutableStateOf<Int?>(null) }
+    // "Save to phone" pickers live here (not in the sheet) so the result still arrives after the sheet closes.
+    val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OutFormat.PDF.mime)) { uri -> uri?.let { vm.saveTo(OutFormat.PDF, it) } }
+    val saveDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OutFormat.WORD.mime)) { uri -> uri?.let { vm.saveTo(OutFormat.WORD, it) } }
+    val saveXlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OutFormat.EXCEL.mime)) { uri -> uri?.let { vm.saveTo(OutFormat.EXCEL, it) } }
+    val saveAs: (OutFormat, String) -> Unit = { f, fileName ->
+        when (f) {
+            OutFormat.PDF -> savePdf.launch(fileName)
+            OutFormat.WORD -> saveDocx.launch(fileName)
+            OutFormat.EXCEL -> saveXlsx.launch(fileName)
+            OutFormat.IMAGE -> vm.saveImagesToGallery()
+        }
+    }
     val addImport = rememberImporter(vm)
 
     BackHandler { vm.go(Screen.Scan) }
@@ -291,11 +303,22 @@ fun DocumentScreen(vm: ScannerViewModel, state: UiState) {
         }
 
         // < N/M >
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.setPageIndex(current - 1) }, enabled = current > 0) { Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous page") }
-            Text("${current + 1}/${pages.size}", fontWeight = FontWeight.Bold)
-            IconButton(onClick = { vm.setPageIndex(current + 1) }, enabled = current < pages.size - 1) { Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next page") }
+            Surface(onClick = { vm.setPageIndex(current - 1) }, enabled = current > 0, shape = CircleShape, color = Card, modifier = Modifier.size(48.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous page", tint = if (current > 0) Color.White else Line) }
+            }
+            Text("${current + 1}/${pages.size}", fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(horizontal = 22.dp))
+            Surface(onClick = { vm.setPageIndex(current + 1) }, enabled = current < pages.size - 1, shape = CircleShape, color = Card, modifier = Modifier.size(48.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next page", tint = if (current < pages.size - 1) Color.White else Line) }
+            }
         }
+        Text(
+            if (state.format == OutFormat.PDF) "One PDF · ${pages.size} page${if (pages.size == 1) "" else "s"}. Check each page is clear, then Export to name and save it."
+            else "Check each page is clear. Tap PDF above to combine them into one PDF.",
+            color = Muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = { if (state.preset == Preset.CONVERT) addImport(true) else vm.openCamera(true) },
@@ -318,7 +341,7 @@ fun DocumentScreen(vm: ScannerViewModel, state: UiState) {
 
     when (sheet) {
         Sheet.EDIT -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card) { EditSheet(vm, state, current, onCorners = { sheet = null; cornersFor = current }) { sheet = null } }
-        Sheet.EXPORT -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card) { ExportSheet(vm, state) { sheet = null } }
+        Sheet.EXPORT -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card) { ExportSheet(vm, state, saveAs) { sheet = null } }
         Sheet.PORTAL -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card) { PortalSheet(vm, state) { sheet = null } }
         null -> Unit
     }
@@ -450,14 +473,18 @@ private fun EditSheet(vm: ScannerViewModel, state: UiState, index: Int, onCorner
 }
 
 @Composable
-private fun ExportSheet(vm: ScannerViewModel, state: UiState, close: () -> Unit) {
-    val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OutFormat.PDF.mime)) { uri -> uri?.let { vm.saveTo(OutFormat.PDF, it) } }
-    val saveDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OutFormat.WORD.mime)) { uri -> uri?.let { vm.saveTo(OutFormat.WORD, it) } }
-    val saveXlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OutFormat.EXCEL.mime)) { uri -> uri?.let { vm.saveTo(OutFormat.EXCEL, it) } }
-    val base = com.reputationtenability.scanner.doc.ScanNaming.safeFileName(state.docTitle)
+private fun ExportSheet(vm: ScannerViewModel, state: UiState, saveAs: (OutFormat, String) -> Unit, close: () -> Unit) {
+    var name by remember { mutableStateOf(state.docTitle) }
+    val base = com.reputationtenability.scanner.doc.ScanNaming.safeFileName(name, state.docTitle)
     Column(Modifier.fillMaxWidth().padding(20.dp)) {
         Text("Export", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = name, onValueChange = { name = it.take(80) }, singleLine = true,
+            label = { Text("File name") }, supportingText = { Text("$base.${state.format.ext}") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(6.dp))
         PillRow(OutFormat.entries, state.format, { it.label }, vm::setFormat)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -470,19 +497,18 @@ private fun ExportSheet(vm: ScannerViewModel, state: UiState, close: () -> Unit)
             color = Muted, fontSize = 13.sp
         )
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { close(); vm.share(state.format) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+        Button(onClick = { vm.rename(name); close(); vm.share(state.format) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
             Text("Share ${state.format.label}", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(8.dp))
         val canSaveImages = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         OutlinedButton(
             onClick = {
+                vm.rename(name)
                 close()
                 when (state.format) {
                     OutFormat.IMAGE -> vm.saveImagesToGallery()
-                    OutFormat.PDF -> savePdf.launch("$base.pdf")
-                    OutFormat.WORD -> saveDocx.launch("$base.docx")
-                    OutFormat.EXCEL -> saveXlsx.launch("$base.xlsx")
+                    else -> saveAs(state.format, "$base.${state.format.ext}")
                 }
             },
             enabled = state.format != OutFormat.IMAGE || canSaveImages,
