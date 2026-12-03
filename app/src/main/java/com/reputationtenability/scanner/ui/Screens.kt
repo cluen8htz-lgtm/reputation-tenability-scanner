@@ -87,7 +87,7 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
                             Screen.Login -> Unit
                         }
                     }
-                    if (state.screen != Screen.Document && state.screen != Screen.Camera) BottomTabs(state.screen, vm::go)
+                    if (state.screen != Screen.Document && state.screen != Screen.Camera) BottomTabs(state.screen, vm::go) { if (!state.busy) vm.startScan(ScanMode.MULTIPLE) }
                 }
             }
             if (state.busy) BusyOverlay(state.busyLabel)

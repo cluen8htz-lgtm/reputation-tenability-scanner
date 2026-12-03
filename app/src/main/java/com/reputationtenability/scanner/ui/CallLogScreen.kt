@@ -86,7 +86,7 @@ private fun combineDateAndTime(dateMillis: Long, hourOfDay: Int, minute: Int): L
     }.timeInMillis
 
 @Composable
-fun BottomTabs(current: Screen, go: (Screen) -> Unit) {
+fun BottomTabs(current: Screen, go: (Screen) -> Unit, scan: () -> Unit) {
     NavigationBar(containerColor = Card) {
         listOf(
             Triple(Screen.Scan, "Scan", Icons.Default.Add),
@@ -95,7 +95,8 @@ fun BottomTabs(current: Screen, go: (Screen) -> Unit) {
         ).forEach { (screen, label, icon) ->
             NavigationBarItem(
                 selected = current == screen || (current == Screen.Document && screen == Screen.Scan),
-                onClick = { if (current != screen) go(screen) },
+                // The Scan tab always opens the camera (it used to do nothing on the Scan screen).
+                onClick = { if (screen == Screen.Scan) scan() else if (current != screen) go(screen) },
                 icon = { Icon(icon, contentDescription = label) },
                 label = { Text(label) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Ink, indicatorColor = Gold, selectedTextColor = Gold)
