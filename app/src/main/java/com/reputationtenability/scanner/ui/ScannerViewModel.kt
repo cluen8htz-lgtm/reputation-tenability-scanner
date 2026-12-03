@@ -161,7 +161,8 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
                 pages = (keep + added).take(MAX_PAGES),
                 pageIndex = if (append) keep.size.coerceAtMost(MAX_PAGES - 1) else 0,
                 docTitle = if (append && s.docTitle.isNotBlank()) s.docTitle else ScanNaming.autoName(),
-                format = if (append) s.format else OutFormat.IMAGE,
+                // A new scan opens as one PDF; the < 1/3 > arrows page through it.
+                format = if (append) s.format else OutFormat.PDF,
                 screen = Screen.Document, receipt = null, error = null, shots = emptyList()
             )
         }
@@ -172,6 +173,12 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun cameraRoom(s: UiState = _state.value): Int {
         val base = if (s.shotsAppend) s.pages.size else 0
         return minOf(s.mode.pageLimit, MAX_PAGES - base) - s.shots.size
+    }
+
+    /** Scan screen: Single scan or Multiple scan opens the camera in that mode. */
+    fun startScan(mode: ScanMode) {
+        _state.update { it.copy(mode = mode, preset = if (it.preset == Preset.CONVERT) Preset.QUICK else it.preset) }
+        openCamera(false)
     }
 
     fun openCamera(append: Boolean) {
