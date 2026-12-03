@@ -7,6 +7,7 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
@@ -32,31 +33,52 @@ class PdfEngine {
     private fun requireDistinct(input: File, output: File) =
         require(input.canonicalPath != output.canonicalPath) { "Output must be a different file than input" }
 
-    /** Scanned pages → PDF. Each image is fit inside the page (aspect ratio kept, centered). */
+    /**
+     * Scanned pages → PDF. Each image is fit inside the page (aspect ratio kept, centered).
+     * With [pageNumbers], "1/3", "2/3"… is printed centered at the bottom of each page, below the image.
+     */
     fun createPdfFromBitmaps(
         bitmaps: List<Bitmap>,
         output: File,
         pageSize: PageSize = PageSize.LETTER,
         quality: Int = 85,
-        margin: Float = 18f
+        margin: Float = 18f,
+        pageNumbers: Boolean = false
     ) {
         require(bitmaps.isNotEmpty()) { "No pages to save" }
         PDDocument(lowMemory).use { doc ->
-            for (bmp in bitmaps) {
+            val font = PDType1Font.HELVETICA
+            val fontSize = 10f
+            // Room under the image for the number, so it never covers the scan.
+            val footer = if (pageNumbers) 22f else 0f
+            bitmaps.forEachIndexed { index, bmp ->
                 val page = PDPage(pageSize.rectangle)
                 doc.addPage(page)
                 val image = JPEGFactory.createFromImage(doc, bmp, quality / 100f)
                 val box = page.mediaBox
-                val scale = minOf((box.width - 2 * margin) / bmp.width, (box.height - 2 * margin) / bmp.height)
+                val scale = minOf((box.width - 2 * margin) / bmp.width, (box.height - 2 * margin - footer) / bmp.height)
                 val w = bmp.width * scale
                 val h = bmp.height * scale
                 PDPageContentStream(doc, page).use { cs ->
-                    cs.drawImage(image, (box.width - w) / 2, (box.height - h) / 2, w, h)
+                    cs.drawImage(image, (box.width - w) / 2, footer + (box.height - footer - h) / 2, w, h)
+                    if (pageNumbers) {
+                        val label = pageLabel(index, bitmaps.size)
+                        val textWidth = font.getStringWidth(label) / 1000f * fontSize
+                        cs.beginText()
+                        cs.setFont(font, fontSize)
+                        cs.setNonStrokingColor(0.25f, 0.25f, 0.25f)
+                        cs.newLineAtOffset((box.width - textWidth) / 2, margin * 0.6f)
+                        cs.showText(label)
+                        cs.endText()
+                    }
                 }
             }
             doc.save(output)
         }
     }
+
+    /** "1/3" for the first of three pages. */
+    fun pageLabel(index: Int, total: Int): String = "${index + 1}/$total"
 
     /** Merge several PDFs in order (copies fonts/images properly). */
     fun mergePdfs(inputs: List<File>, output: File) {

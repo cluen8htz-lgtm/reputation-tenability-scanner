@@ -490,12 +490,18 @@ private fun ExportSheet(vm: ScannerViewModel, state: UiState, saveAs: (OutFormat
         Text(
             when (state.format) {
                 OutFormat.IMAGE -> "One JPG per page, with your filters."
-                OutFormat.PDF -> "One PDF with all ${state.pages.size} page(s)."
+                OutFormat.PDF -> "One PDF with all ${state.pages.size} page(s)." + if (state.pageNumbers) " Page numbers at the bottom." else ""
                 OutFormat.WORD -> "A Word file with the text read from each page (layout and images are not kept)."
                 OutFormat.EXCEL -> "An Excel file, one sheet per page. Columns are detected from gaps in the text; amounts become numbers."
             },
             color = Muted, fontSize = 13.sp
         )
+        if (state.format == OutFormat.PDF) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Page numbers (1/${state.pages.size}) at the bottom", Modifier.weight(1f))
+                Switch(checked = state.pageNumbers, onCheckedChange = vm::setPageNumbers)
+            }
+        }
         Spacer(Modifier.height(16.dp))
         Button(onClick = { vm.rename(name); close(); vm.share(state.format) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
             Text("Share ${state.format.label}", fontWeight = FontWeight.Bold)
@@ -548,6 +554,10 @@ private fun PortalSheet(vm: ScannerViewModel, state: UiState, close: () -> Unit)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("First statement on the account", Modifier.weight(1f))
             Switch(checked = state.isFirstStatement, onCheckedChange = vm::setFirstStatement)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Page numbers (1/${state.pages.size}) at the bottom", Modifier.weight(1f))
+            Switch(checked = state.pageNumbers, onCheckedChange = vm::setPageNumbers)
         }
         Spacer(Modifier.height(16.dp))
         Button(
