@@ -302,24 +302,20 @@ fun CameraScreen(vm: ScannerViewModel, state: UiState) {
             }
         }
 
-        // Preset tabs (camera presets only; Convert file lives on the Scan screen)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            listOf(Preset.QUICK, Preset.CLEAN).forEach { p ->
-                TextButton(onClick = { vm.setPreset(p) }) {
-                    Text(p.label, color = if (p == state.preset) Gold else Muted, fontWeight = if (p == state.preset) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
-        }
+        // < Quick scan · Clean text · Convert file >  (arrows, tap or swipe)
+        PresetTabs(state.preset, vm::setPreset, dark = true)
 
         // import · shutter · last shot + count + Next
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(RtIcons.Photos, "Import photos or a PDF", enabled = !state.busy && !shooting) { importFiles(true) }
             Surface(
-                onClick = ::takePhoto, enabled = capture != null && !shooting && !state.busy,
+                onClick = { if (state.preset == Preset.CONVERT) importFiles(true) else takePhoto() },
+                enabled = (state.preset == Preset.CONVERT || capture != null) && !shooting && !state.busy,
                 shape = CircleShape, color = Color.White, border = BorderStroke(5.dp, Gold), modifier = Modifier.size(80.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (shooting) CircularProgressIndicator(color = Gold, modifier = Modifier.size(30.dp))
+                    else if (state.preset == Preset.CONVERT) Icon(RtIcons.Photos, contentDescription = "Choose files to convert", tint = Ink, modifier = Modifier.size(30.dp))
                     else Icon(RtIcons.Camera, contentDescription = "Take photo", tint = Ink, modifier = Modifier.size(30.dp))
                 }
             }

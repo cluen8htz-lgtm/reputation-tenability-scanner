@@ -239,13 +239,7 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
         Spacer(Modifier.height(22.dp))
 
         // Preset tabs: Quick scan | Clean text | Convert file
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Preset.entries.forEach { p ->
-                TextButton(onClick = { vm.setPreset(p) }) {
-                    Text(p.label, color = if (p == state.preset) Gold else Muted, fontWeight = if (p == state.preset) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
-        }
+        PresetTabs(state.preset, vm::setPreset)
         Text(state.preset.blurb, color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
         if (state.preset != Preset.CONVERT) {
             TextButton(onClick = { startScan(false) }, enabled = !state.busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {

@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -167,6 +169,54 @@ fun <T> PillRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (
             }
         }
     }
+}
+
+/**
+ * Scan-type tabs with < > arrows: Quick scan · Clean text · Convert file.
+ * Tap a tab, tap the arrows, or swipe left/right on the row to move between them.
+ */
+@Composable
+fun PresetTabs(selected: Preset, onSelect: (Preset) -> Unit, modifier: Modifier = Modifier, dark: Boolean = false) {
+    val all = Preset.entries
+    val i = all.indexOf(selected)
+    val current by androidx.compose.runtime.rememberUpdatedState(i)
+    val select by androidx.compose.runtime.rememberUpdatedState(onSelect)
+    val scroll = rememberScrollState()
+    Row(
+        modifier.fillMaxWidth().pointerInput(Unit) {
+            var dragged = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { dragged = 0f },
+                onDragEnd = {
+                    val step = if (dragged < -60f) 1 else if (dragged > 60f) -1 else 0
+                    val next = (current + step).coerceIn(0, all.size - 1)
+                    if (next != current) select(all[next])
+                },
+                onHorizontalDrag = { change, amount -> change.consume(); dragged += amount }
+            )
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = { onSelect(all[i - 1]) }, enabled = i > 0) {
+            Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous scan type", tint = if (i > 0) Color.White else Line)
+        }
+        Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.Center) {
+            all.forEach { p ->
+                val on = p == selected
+                TextButton(onClick = { onSelect(p) }) {
+                    Text(
+                        p.label, color = if (on) Gold else if (dark) Color.White.copy(alpha = 0.7f) else Muted,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1
+                    )
+                }
+            }
+        }
+        IconButton(onClick = { onSelect(all[i + 1]) }, enabled = i < all.size - 1) {
+            Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next scan type", tint = if (i < all.size - 1) Color.White else Line)
+        }
+    }
+    // Keep the chosen tab in view on narrow phones.
+    LaunchedEffect(i, scroll.maxValue) { scroll.animateScrollTo(if (all.size > 1) scroll.maxValue * i / (all.size - 1) else 0) }
 }
 
 @Composable
