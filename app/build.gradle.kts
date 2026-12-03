@@ -12,18 +12,34 @@ android {
         applicationId = "com.reputationtenability.scanner"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI passes its run number so every published build upgrades the last one.
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
+        versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
         // The portal this app files exhibits into. Override per build with -PportalUrl=https://...
         val portalUrl = (project.findProperty("portalUrl") as String?)
             ?: "https://www.reputation-tenability.com"
         buildConfigField("String", "PORTAL_URL", "\"$portalUrl\"")
     }
 
+    // Release signing key comes only from CI secrets (never from the repo).
+    val keystorePath = System.getenv("RT_KEYSTORE_PATH")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("RT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RT_KEY_ALIAS")
+                keyPassword = System.getenv("RT_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = true
+            // Shrinking off: ML Kit and PdfBox use reflection; safer to ship unshrunk.
+            isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
