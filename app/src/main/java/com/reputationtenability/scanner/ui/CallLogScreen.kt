@@ -94,7 +94,7 @@ fun BottomTabs(current: Screen, go: (Screen) -> Unit) {
             Triple(Screen.Calls, "Call log", Icons.Default.Phone)
         ).forEach { (screen, label, icon) ->
             NavigationBarItem(
-                selected = current == screen,
+                selected = current == screen || (current == Screen.Document && screen == Screen.Scan),
                 onClick = { if (current != screen) go(screen) },
                 icon = { Icon(icon, contentDescription = label) },
                 label = { Text(label) },

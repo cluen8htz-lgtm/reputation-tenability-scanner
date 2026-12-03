@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -64,9 +65,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -81,12 +79,13 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
                     Box(Modifier.weight(1f)) {
                         when (state.screen) {
                             Screen.Scan -> ScanScreen(vm, state)
+                            Screen.Document -> DocumentScreen(vm, state)
                             Screen.Exhibits -> ExhibitsScreen(vm, state)
                             Screen.Calls -> CallLogScreen(vm, state)
                             Screen.Login -> Unit
                         }
                     }
-                    BottomTabs(state.screen, vm::go)
+                    if (state.screen != Screen.Document) BottomTabs(state.screen, vm::go)
                 }
             }
             if (state.busy) BusyOverlay(state.busyLabel)
@@ -95,6 +94,13 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
                     onDismissRequest = vm::dismissError,
                     confirmButton = { TextButton(onClick = vm::dismissError) { Text("OK") } },
                     title = { Text("Something needs attention") },
+                    text = { Text(msg) }
+                )
+            }
+            state.notice?.let { msg ->
+                AlertDialog(
+                    onDismissRequest = vm::dismissNotice,
+                    confirmButton = { TextButton(onClick = vm::dismissNotice) { Text("OK") } },
                     text = { Text(msg) }
                 )
             }
@@ -170,37 +176,15 @@ fun LoginScreen(vm: ScannerViewModel, state: UiState) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanScreen(vm: ScannerViewModel, state: UiState) {
-    val activity = LocalContext.current as Activity
-    val scanner = remember {
-        GmsDocumentScanning.getClient(
-            GmsDocumentScannerOptions.Builder()
-                .setGalleryImportAllowed(true)
-                .setPageLimit(30)
-                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-                .build()
-        )
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val pages = GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pages.orEmpty()
-            vm.setPages(pages.map { it.imageUri })
-        }
-    }
-    fun startScan() {
-        scanner.getStartScanIntent(activity)
-            .addOnSuccessListener { sender -> launcher.launch(IntentSenderRequest.Builder(sender).build()) }
-            .addOnFailureListener { vm.showError("The scanner couldn't start: ${it.message ?: "please update Google Play services"}.") }
-    }
-    var menuOpen by remember { mutableStateOf(false) }
+    val startScan = rememberDocScanner(vm)
+    val importFiles = rememberImporter(vm)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Eyebrow("Billing-error file")
+                Eyebrow("Scanner")
                 Text("Hi${state.userName?.let { ", $it" } ?: ""}", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = { vm.go(Screen.Exhibits) }) { Text("My exhibits") }
@@ -220,77 +204,59 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
             Spacer(Modifier.height(16.dp))
         }
 
-        Button(
-            onClick = ::startScan, enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(12.dp)
-        ) { Text(if (state.pages.isEmpty()) "Scan a statement" else "Rescan", fontWeight = FontWeight.Bold) }
-
         if (state.pages.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text("${state.pages.size} page(s) ready", color = Muted)
-            Spacer(Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                itemsIndexed(state.pages) { i, uri -> PageThumb(uri, i + 1) }
+            OutlinedButton(onClick = { vm.go(Screen.Document) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Text("Open ${state.docTitle} (${state.pages.size} page${if (state.pages.size == 1) "" else "s"})", maxLines = 1)
             }
+            Spacer(Modifier.height(16.dp))
         }
 
+        // Single page | Multiple pages
+        PillRow(ScanMode.entries, state.mode, { it.label }, vm::setMode, Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(28.dp))
+
+        // Shutter row: import | big shutter | (spacer)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            RoundIcon(RtIcons.Photos, "Import photos or a PDF", enabled = !state.busy) { importFiles(false) }
+            Surface(
+                onClick = { if (state.preset == Preset.CONVERT) importFiles(false) else startScan(false) },
+                enabled = !state.busy,
+                shape = CircleShape, color = Color.White, border = BorderStroke(5.dp, Gold),
+                modifier = Modifier.size(92.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(
+                        if (state.preset == Preset.CONVERT) RtIcons.Photos else RtIcons.Camera,
+                        contentDescription = if (state.preset == Preset.CONVERT) "Choose files to convert" else "Scan",
+                        tint = Ink, modifier = Modifier.size(34.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.size(52.dp))
+        }
         Spacer(Modifier.height(22.dp))
-        ExposedDropdownMenuBox(expanded = menuOpen, onExpandedChange = { menuOpen = it }) {
-            OutlinedTextField(
-                value = state.categories.firstOrNull { it.value == state.category }?.label ?: state.category,
-                onValueChange = {}, readOnly = true, label = { Text("Exhibit category") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
-                modifier = Modifier.menuAnchor().fillMaxWidth()
-            )
-            ExposedDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                state.categories.forEach { c ->
-                    DropdownMenuItem(text = { Text(c.label) }, onClick = { vm.setCategory(c.value); menuOpen = false })
+
+        // Preset tabs: Quick scan | Clean text | Convert file
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Preset.entries.forEach { p ->
+                TextButton(onClick = { vm.setPreset(p) }) {
+                    Text(p.label, color = if (p == state.preset) Gold else Muted, fontWeight = if (p == state.preset) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = state.cycle, onValueChange = vm::setCycle, label = { Text("Billing cycle (optional)") },
-            placeholder = { Text("07/15/25 – 08/05/25") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+        Text(state.preset.blurb, color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "Tip: lay the page flat on a dark surface with even light. The scanner finds the edges, flattens the page, and lets you retake or crop before you finish.",
+            color = Muted, fontSize = 12.sp
         )
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("First statement on the account", Modifier.weight(1f))
-            Switch(checked = state.isFirstStatement, onCheckedChange = vm::setFirstStatement)
-        }
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = vm::uploadScan, enabled = state.pages.isNotEmpty() && !state.busy,
-            modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(12.dp)
-        ) { Text("Upload to my portal", fontWeight = FontWeight.Bold) }
-        if (state.pages.isNotEmpty()) TextButton(onClick = vm::clearPages) { Text("Discard scan") }
 
         Spacer(Modifier.height(28.dp))
         Text(
-            "Scans are sent only to your private Reputation Tenability workspace and filed as labeled exhibits. Education and record organization, not legal advice.",
+            "Scans stay on your phone until you share them or file them to your private Reputation Tenability workspace. Text is read on the phone. Education and record organization, not legal advice.",
             color = Muted, fontSize = 12.sp
         )
         TextButton(onClick = vm::logout) { Text("Sign out") }
-    }
-}
-
-@Composable
-private fun PageThumb(uri: Uri, number: Int) {
-    val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openInputStream(uri).use {
-                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 8 })
-                }
-            }.getOrNull()
-        }
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Line), modifier = Modifier.size(width = 84.dp, height = 110.dp)) {
-            bitmap?.let { Image(it.asImageBitmap(), contentDescription = "Page $number", contentScale = ContentScale.Crop) }
-        }
-        Text("$number", color = Muted, fontSize = 12.sp)
     }
 }
 
