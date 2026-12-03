@@ -110,6 +110,7 @@ fun CallLogScreen(vm: ScannerViewModel, state: UiState) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf<CallEntry?>(null) }
     var deleting by remember { mutableStateOf<CallEntry?>(null) }
+    var recording by remember { mutableStateOf(false) }
     val askCallLog = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.loadPhoneCalls() else vm.showError("Without call-history access you can still add calls by hand.")
     }
@@ -118,8 +119,13 @@ fun CallLogScreen(vm: ScannerViewModel, state: UiState) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Eyebrow("Collection calls")
         Text("Call log", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Notes only — this app never records calls. Entries appear on the website's Call log too.", color = Muted, fontSize = 12.sp)
+        Text("Nothing is recorded unless you use Record a call. Entries appear on the website's Call log too.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = { recording = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+        ) { Icon(Icons.Default.Phone, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Record a call") }
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { editing = newEntry() }, shape = RoundedCornerShape(12.dp)) {
                 Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Add call")
@@ -152,6 +158,9 @@ fun CallLogScreen(vm: ScannerViewModel, state: UiState) {
             }
         }
     }
+
+    if (recording) RecorderDialog(vm, state, onClose = { recording = false })
+    ShareAndPrintEffects(vm, state, context)
 
     state.phoneCalls?.let { list ->
         PhoneHistoryDialog(list, onPick = { call ->
