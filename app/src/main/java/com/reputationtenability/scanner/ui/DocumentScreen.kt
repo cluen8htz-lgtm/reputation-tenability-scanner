@@ -99,6 +99,8 @@ object RtIcons {
     val Print = icon("print", "M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z")
     val Text = icon("text", "M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z")
     val Export = icon("export", "M5 20h14v-2H5v2zm0-10h4v6h6v-6h4l-7-7-7 7z")
+    val FlashOn = icon("flash_on", "M7 2v11h3v9l7-12h-4l4-8z")
+    val FlashOff = icon("flash_off", "M3.27 3L2 4.27l5 5V13h3v9l3.58-6.14L17.73 20 19 18.73 3.27 3zM17 10h-4l4-8H7v2.18l8.46 8.46L17 10z")
     val RotateRight = icon("rotate", "M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11c-.17-1.39-.72-2.73-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42l1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z")
 }
 
@@ -199,7 +201,7 @@ fun DocumentScreen(vm: ScannerViewModel, state: UiState) {
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var askExtract by remember { mutableStateOf(false) }
-    val addScan = rememberDocScanner(vm)
+    var cornersFor by remember { mutableStateOf<Int?>(null) }
     val addImport = rememberImporter(vm)
 
     BackHandler { vm.go(Screen.Scan) }
@@ -246,7 +248,7 @@ fun DocumentScreen(vm: ScannerViewModel, state: UiState) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
-                onClick = { if (state.preset == Preset.CONVERT) addImport(true) else addScan(true) },
+                onClick = { if (state.preset == Preset.CONVERT) addImport(true) else vm.openCamera(true) },
                 enabled = !state.busy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)
             ) { Text("+ Add pages") }
             Button(onClick = { sheet = Sheet.PORTAL }, enabled = !state.busy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
@@ -265,10 +267,15 @@ fun DocumentScreen(vm: ScannerViewModel, state: UiState) {
     }
 
     when (sheet) {
-        Sheet.EDIT -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card) { EditSheet(vm, state, current) { sheet = null } }
+        Sheet.EDIT -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card) { EditSheet(vm, state, current, onCorners = { sheet = null; cornersFor = current }) { sheet = null } }
         Sheet.EXPORT -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card) { ExportSheet(vm, state) { sheet = null } }
         Sheet.PORTAL -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card) { PortalSheet(vm, state) { sheet = null } }
         null -> Unit
+    }
+
+    cornersFor?.let { i ->
+        val page = pages.getOrNull(i)
+        if (page != null) CornerEditor(vm, page, onApply = { q -> vm.setQuad(i, q); cornersFor = null }, onCancel = { cornersFor = null })
     }
 
     if (renaming) RenameDialog(state.docTitle, onDone = { vm.rename(it); renaming = false }, onCancel = { renaming = false })
@@ -360,7 +367,7 @@ private fun ReadingText() {
 }
 
 @Composable
-private fun EditSheet(vm: ScannerViewModel, state: UiState, index: Int, close: () -> Unit) {
+private fun EditSheet(vm: ScannerViewModel, state: UiState, index: Int, onCorners: () -> Unit, close: () -> Unit) {
     val page = state.pages.getOrNull(index) ?: return
     Column(Modifier.fillMaxWidth().padding(20.dp)) {
         Text("Edit page ${index + 1} of ${state.pages.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -370,6 +377,10 @@ private fun EditSheet(vm: ScannerViewModel, state: UiState, index: Int, close: (
         PillRow(PageFilter.entries, page.filter, { it.label }, { vm.setFilter(index, it) })
         if (state.pages.size > 1) TextButton(onClick = { vm.setFilterAll(page.filter) }) { Text("Use ${page.filter.label} on all pages") }
         Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onCorners, shape = RoundedCornerShape(12.dp)) {
+            Text(if (page.quad == null) "Crop / adjust corners" else "Adjust corners (cropped)")
+        }
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = { vm.rotate(index, -90) }, shape = RoundedCornerShape(12.dp)) { Text("Rotate left") }
             OutlinedButton(onClick = { vm.rotate(index, 90) }, shape = RoundedCornerShape(12.dp)) { Text("Rotate right") }
@@ -383,7 +394,7 @@ private fun EditSheet(vm: ScannerViewModel, state: UiState, index: Int, close: (
         }
         Spacer(Modifier.height(10.dp))
         TextButton(onClick = { vm.deletePage(index); close() }) { Text("Delete this page", color = Bad) }
-        Text("To retake a page, delete it and use + Add pages. Crop and edge adjustment happen in the scanner before you tap Done.", color = Muted, fontSize = 12.sp)
+        Text("To retake a page, delete it and use + Add pages.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(24.dp))
     }
 }
