@@ -1,5 +1,8 @@
 package com.reputationtenability.scanner.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -181,7 +184,6 @@ fun PresetTabs(selected: Preset, onSelect: (Preset) -> Unit, modifier: Modifier 
     val i = all.indexOf(selected)
     val current by androidx.compose.runtime.rememberUpdatedState(i)
     val select by androidx.compose.runtime.rememberUpdatedState(onSelect)
-    val scroll = rememberScrollState()
     Row(
         modifier.fillMaxWidth().pointerInput(Unit) {
             var dragged = 0f
@@ -200,14 +202,21 @@ fun PresetTabs(selected: Preset, onSelect: (Preset) -> Unit, modifier: Modifier 
         IconButton(onClick = { onSelect(all[i - 1]) }, enabled = i > 0) {
             Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous scan type", tint = if (i > 0) Color.White else Line)
         }
-        Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.Center) {
+        // Equal-width tabs (no scrolling), so all three names always show in full, even on narrow phones.
+        Row(Modifier.weight(1f)) {
             all.forEach { p ->
                 val on = p == selected
-                TextButton(onClick = { onSelect(p) }) {
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onSelect(p) }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         p.label, color = if (on) Gold else if (dark) Color.White.copy(alpha = 0.7f) else Muted,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        fontSize = 13.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.width(24.dp).height(2.dp).background(if (on) Gold else Color.Transparent, RoundedCornerShape(1.dp)))
                 }
             }
         }
@@ -215,8 +224,6 @@ fun PresetTabs(selected: Preset, onSelect: (Preset) -> Unit, modifier: Modifier 
             Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next scan type", tint = if (i < all.size - 1) Color.White else Line)
         }
     }
-    // Keep the chosen tab in view on narrow phones.
-    LaunchedEffect(i, scroll.maxValue) { scroll.animateScrollTo(if (all.size > 1) scroll.maxValue * i / (all.size - 1) else 0) }
 }
 
 @Composable
