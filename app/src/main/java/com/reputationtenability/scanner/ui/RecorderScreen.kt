@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.reputationtenability.scanner.data.CallEntry
@@ -68,7 +69,11 @@ private val STATUS = mapOf(
 @Composable
 fun RecorderPanel(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { vm.refreshRecorder() }
+    // Reload every time you come back to the app (e.g. after hanging up), not only when the panel opens.
+    LifecycleResumeEffect(Unit) {
+        vm.refreshRecorder(quiet = vm.state.value.recorder != null)
+        onPauseOrDispose { }
+    }
     // Recordings finish on the server after the call; check back while any is in progress.
     val pending = state.recorder?.recordings?.any { it.status in setOf("waiting", "recording", "processing") || it.transcriptStatus == "pending" } == true
     LaunchedEffect(pending) {
@@ -137,7 +142,10 @@ fun RecorderPanel(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
 
             // Recordings
             Spacer(Modifier.height(16.dp))
-            Text("Recordings", fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Recordings", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { vm.refreshRecorder() }) { Text("Refresh") }
+            }
             if (rec.recordings.isEmpty()) Text("No recordings yet.", color = Muted, fontSize = 13.sp)
             rec.recordings.forEach { r ->
                 RecordingRow(
