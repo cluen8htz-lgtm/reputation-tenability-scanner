@@ -17,6 +17,8 @@ import com.reputationtenability.scanner.data.CallEntry
 import com.reputationtenability.scanner.data.Category
 import com.reputationtenability.scanner.data.PhoneCall
 import com.reputationtenability.scanner.data.recentPhoneCalls
+import com.reputationtenability.scanner.data.RecorderState
+import android.media.MediaPlayer
 import com.reputationtenability.scanner.data.Exhibit
 import com.reputationtenability.scanner.data.FiledExhibit
 import com.reputationtenability.scanner.data.PortalApi
@@ -97,7 +99,10 @@ data class UiState(
     val receipt: FiledExhibit? = null,
     val exhibits: List<Exhibit> = emptyList(),
     val calls: List<CallEntry> = emptyList(),
-    val phoneCalls: List<PhoneCall>? = null
+    val phoneCalls: List<PhoneCall>? = null,
+    val recorder: RecorderState? = null,
+    /** Recording currently playing, or null. */
+    val playingId: Int? = null
 )
 
 val DEFAULT_CATEGORIES = listOf(
@@ -417,6 +422,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        player?.release()
         ocrService.close()
         super.onCleared()
     }
@@ -468,6 +474,91 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closePhoneCalls() = _state.update { it.copy(phoneCalls = null) }
+
+    // ── RT Call Recorder (recording line; audio lives on the portal) ─────
+    private var player: MediaPlayer? = null
+
+    fun refreshRecorder(quiet: Boolean = false) {
+        val token = session.token ?: return logout()
+        if (quiet) viewModelScope.launch {
+            runCatching { api.recorder(token) }.onSuccess { r -> _state.update { it.copy(recorder = r) } }
+        } else launchBusy("Loading recordings…") {
+            val r = api.recorder(token)
+            _state.update { it.copy(recorder = r) }
+        }
+    }
+
+    fun addRecorderPhone(phone: String, onDone: () -> Unit) {
+        val token = session.token ?: return logout()
+        if (phone.filter(Char::isDigit).length < 10) return showError("Enter your mobile number with area code.")
+        launchBusy("Saving number…") {
+            val r = api.addRecorderPhone(token, phone)
+            _state.update { it.copy(recorder = r, notice = "Number saved. You can now use the recording line from it.") }
+            onDone()
+        }
+    }
+
+    fun removeRecorderPhone(id: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Removing…") { _state.update { it.copy(recorder = api.removeRecorderPhone(token, id)) } }
+    }
+
+    fun attachRecording(id: Int, callLogId: Int?) {
+        val token = session.token ?: return logout()
+        launchBusy("Saving…") {
+            val updated = api.updateRecording(token, id, callLogId)
+            _state.update { s -> s.copy(recorder = s.recorder?.let { r -> r.copy(recordings = r.recordings.map { if (it.id == id) updated else it }) }) }
+        }
+    }
+
+    fun deleteRecording(id: Int) {
+        val token = session.token ?: return logout()
+        if (_state.value.playingId == id) stopPlaying()
+        launchBusy("Deleting…") {
+            api.deleteRecording(token, id)
+            _state.update { s -> s.copy(recorder = s.recorder?.let { r -> r.copy(recordings = r.recordings.filterNot { it.id == id }) }) }
+        }
+    }
+
+    private suspend fun recordingFile(id: Int): File {
+        val token = session.token ?: throw IllegalStateException("Please sign in again.")
+        val f = File(File(cache, "exports").apply { mkdirs() }, "RT-call-$id.mp3")
+        if (!f.exists() || f.length() == 0L) api.downloadRecording(token, id, f)
+        return f
+    }
+
+    fun playRecording(id: Int) {
+        stopPlaying()
+        launchBusy("Loading audio…") {
+            val f = recordingFile(id)
+            val mp = MediaPlayer()
+            try {
+                mp.setDataSource(f.absolutePath)
+                mp.setOnCompletionListener { stopPlaying() }
+                mp.prepare()
+                mp.start()
+            } catch (e: Exception) {
+                mp.release()
+                throw IllegalStateException("This recording couldn't be played.")
+            }
+            player = mp
+            _state.update { it.copy(playingId = id) }
+        }
+    }
+
+    fun stopPlaying() {
+        player?.runCatching { stop() }
+        player?.release()
+        player = null
+        _state.update { it.copy(playingId = null) }
+    }
+
+    fun shareRecording(id: Int, title: String) {
+        launchBusy("Preparing MP3…") {
+            val f = recordingFile(id)
+            _state.update { it.copy(share = ShareRequest(listOf(f), "audio/mpeg", title)) }
+        }
+    }
 
     fun login(identifier: String, password: String) {
         if (identifier.isBlank() || password.isBlank()) return showError("Enter your username or email and password.")

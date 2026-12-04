@@ -582,7 +582,7 @@ private fun RenameDialog(current: String, onDone: (String) -> Unit, onCancel: ()
 
 /** Opens the share sheet / print dialog when the ViewModel has a file ready. */
 @Composable
-private fun ShareAndPrintEffects(vm: ScannerViewModel, state: UiState, context: Context) {
+internal fun ShareAndPrintEffects(vm: ScannerViewModel, state: UiState, context: Context) {
     LaunchedEffect(state.share) {
         val req = state.share ?: return@LaunchedEffect
         vm.shareHandled()

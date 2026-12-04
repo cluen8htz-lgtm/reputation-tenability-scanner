@@ -37,6 +37,28 @@ data class CallEntry(
     val notes: String?
 )
 
+/** A call recorded through the RT recording line (audio stays on the portal; played on demand). */
+data class Recording(
+    val id: Int,
+    val title: String?,
+    val callLogId: Int?,
+    val status: String,          // waiting | recording | processing | ready | failed | not_recorded
+    val durationSec: Int?,
+    val announced: Boolean,
+    val transcriptStatus: String, // none | pending | ready | failed
+    val transcript: String?,
+    val createdAt: String,
+    val hasAudio: Boolean
+)
+data class RecorderPhone(val id: Int, val phone: String)
+data class RecorderState(
+    val enabled: Boolean,
+    val lineNumber: String?,
+    val transcripts: Boolean,
+    val phones: List<RecorderPhone>,
+    val recordings: List<Recording>
+)
+
 class ApiException(message: String, val unauthorized: Boolean = false) : Exception(message)
 
 /** Talks to the Reputation Tenability portal's /api/mobile endpoints. */
@@ -149,6 +171,63 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
 
     suspend fun deleteCall(token: String, id: Int) {
         call(authed("/api/mobile/calls/$id", token).delete().build())
+    }
+
+    // ── RT Call Recorder ──
+    private fun JSONObject.toRecorder(): RecorderState {
+        val phones = getJSONArray("phones")
+        val recs = getJSONArray("recordings")
+        return RecorderState(
+            enabled = optBoolean("enabled"),
+            lineNumber = str("lineNumber"),
+            transcripts = optBoolean("transcripts"),
+            phones = List(phones.length()) { phones.getJSONObject(it).let { p -> RecorderPhone(p.getInt("id"), p.getString("phone")) } },
+            recordings = List(recs.length()) { recs.getJSONObject(it).toRecording() }
+        )
+    }
+
+    private fun JSONObject.toRecording() = Recording(
+        id = getInt("id"),
+        title = str("title"),
+        callLogId = if (isNull("callLogId")) null else optInt("callLogId"),
+        status = optString("status"),
+        durationSec = if (isNull("durationSec")) null else optInt("durationSec"),
+        announced = optBoolean("announced"),
+        transcriptStatus = optString("transcriptStatus", "none"),
+        transcript = str("transcript"),
+        createdAt = optString("createdAt"),
+        hasAudio = optBoolean("hasAudio")
+    )
+
+    suspend fun recorder(token: String): RecorderState =
+        call(authed("/api/mobile/recorder", token).build()).toRecorder()
+
+    suspend fun addRecorderPhone(token: String, phone: String): RecorderState =
+        call(authed("/api/mobile/recorder/phones", token).post(JSONObject().put("phone", phone).put("consentAcknowledged", true).body()).build()).toRecorder()
+
+    suspend fun removeRecorderPhone(token: String, id: Int): RecorderState =
+        call(authed("/api/mobile/recorder/phones/$id", token).delete().build()).toRecorder()
+
+    suspend fun updateRecording(token: String, id: Int, callLogId: Int?, title: String? = null): Recording {
+        val body = JSONObject().put("callLogId", callLogId ?: JSONObject.NULL)
+        if (title != null) body.put("title", title)
+        return call(authed("/api/mobile/recordings/$id", token).patch(body.body()).build()).getJSONObject("recording").toRecording()
+    }
+
+    suspend fun deleteRecording(token: String, id: Int) {
+        call(authed("/api/mobile/recordings/$id", token).delete().build())
+    }
+
+    /** Download the MP3 to [dest] (for playing or sharing). */
+    suspend fun downloadRecording(token: String, id: Int, dest: File) = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(authed("/api/recordings/$id/audio", token).build()).execute().use { res ->
+                if (!res.isSuccessful) throw ApiException(if (res.code == 401) "Please sign in again." else "Couldn't load that recording.", res.code == 401)
+                dest.outputStream().use { out -> res.body!!.byteStream().copyTo(out) }
+            }
+        } catch (e: IOException) {
+            throw ApiException("No connection to the portal. Check your internet and try again.")
+        }
     }
 
     suspend fun uploadExhibit(
