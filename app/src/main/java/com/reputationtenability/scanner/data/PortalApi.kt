@@ -22,8 +22,18 @@ data class Exhibit(
     val folder: String,
     val cycle: String?,
     val analysisStatus: String,
-    val complianceScore: Int?
+    val complianceScore: Int?,
+    // Evidence log — every exhibit is filed on arrival (no pending state)
+    val filingStatus: String = "filed",
+    val storedAs: String? = null,
+    val docDate: String? = null,
+    val parentId: Int? = null,
+    val source: String? = null,
+    val proves: String? = null,
+    val statute: String? = null,
+    val createdAt: String? = null
 )
+data class ExhibitList(val text: String, val defendant: String, val matter: String)
 data class FiledExhibit(val exhibitLabel: String, val folder: String, val message: String, val analysisQueued: Boolean)
 
 /** A collection-call note in the portal's Call log (same record the website shows). Never audio. */
@@ -128,13 +138,35 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
                     folder = it.getString("folder"),
                     cycle = it.optString("cycle").takeIf { c -> c.isNotBlank() && c != "null" },
                     analysisStatus = it.optString("analysisStatus"),
-                    complianceScore = if (it.isNull("complianceScore")) null else it.optInt("complianceScore")
+                    complianceScore = if (it.isNull("complianceScore")) null else it.optInt("complianceScore"),
+                    filingStatus = it.optString("filingStatus", "filed").ifBlank { "filed" },
+                    storedAs = it.str("storedAs"),
+                    docDate = it.str("docDate"),
+                    parentId = if (it.isNull("parentId")) null else it.optInt("parentId"),
+                    source = it.str("source"),
+                    proves = it.str("proves"),
+                    statute = it.str("statute"),
+                    createdAt = it.str("createdAt")
                 )
             }
         }
     }
 
     private fun JSONObject.str(key: String) = optString(key).takeIf { !isNull(key) && it.isNotBlank() }
+
+    /** Save an exhibit's evidence-log columns and Filed / Served / Received. */
+    suspend fun updateExhibit(token: String, id: Int, docDate: String, source: String, proves: String, statute: String, filingStatus: String) {
+        val body = JSONObject().put("docDate", docDate).put("source", source).put("proves", proves).put("statute", statute).put("filingStatus", filingStatus)
+        call(authed("/api/mobile/fcba/exhibits/$id", token).patch(body.body()).build())
+    }
+
+    private fun JSONObject.toList() = ExhibitList(optString("text"), optString("defendant"), optString("matter"))
+
+    suspend fun listOfExhibits(token: String): ExhibitList =
+        call(authed("/api/mobile/fcba/list-of-exhibits", token).build()).toList()
+
+    suspend fun saveCase(token: String, defendant: String, matter: String): ExhibitList =
+        call(authed("/api/mobile/fcba/case", token).put(JSONObject().put("defendant", defendant).put("matter", matter).body()).build()).toList()
 
     private fun JSONObject.toCall() = CallEntry(
         id = getInt("id"),
