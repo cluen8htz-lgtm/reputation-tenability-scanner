@@ -115,6 +115,11 @@ fun CallLogScreen(vm: ScannerViewModel, state: UiState) {
         if (granted) vm.loadPhoneCalls() else vm.showError("Without call-history access you can still add calls by hand.")
     }
     val fmt = remember { SimpleDateFormat("EEE, MMM d, yyyy  h:mm a", Locale.getDefault()) }
+    if (recording) {
+        RecorderPanel(vm, state, onClose = { recording = false })
+        ShareAndPrintEffects(vm, state, context)
+        return
+    }
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Eyebrow("Collection calls")
@@ -159,8 +164,6 @@ fun CallLogScreen(vm: ScannerViewModel, state: UiState) {
         }
     }
 
-    if (recording) RecorderDialog(vm, state, onClose = { recording = false })
-    ShareAndPrintEffects(vm, state, context)
 
     state.phoneCalls?.let { list ->
         PhoneHistoryDialog(list, onPick = { call ->

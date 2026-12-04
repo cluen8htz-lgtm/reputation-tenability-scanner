@@ -46,8 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import com.reputationtenability.scanner.data.CallEntry
 import com.reputationtenability.scanner.data.Recording
 
@@ -60,9 +61,12 @@ private val STATUS = mapOf(
     "not_recorded" to "Not recorded"
 )
 
-/** Full-screen "Record a call" panel: the RT recording line, your registered numbers, and your recordings. */
+/**
+ * "Record a call" panel: the RT recording line, your registered numbers, and your recordings.
+ * Drawn in the main window (not a Dialog) so pop-ups with text boxes get keyboard focus.
+ */
 @Composable
-fun RecorderDialog(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
+fun RecorderPanel(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.refreshRecorder() }
     // Recordings finish on the server after the call; check back while any is in progress.
@@ -74,7 +78,8 @@ fun RecorderDialog(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
     var deleting by remember { mutableStateOf<Recording?>(null) }
     var attaching by remember { mutableStateOf<Recording?>(null) }
 
-    Dialog(onDismissRequest = { vm.stopPlaying(); onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    BackHandler { vm.stopPlaying(); onClose() }
+    run {
         Column(Modifier.fillMaxSize().background(Ink).padding(20.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -155,7 +160,16 @@ fun RecorderDialog(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
         }
     }
 
-    if (adding) AddPhoneDialog(onDismiss = { adding = false }, onSave = { vm.addRecorderPhone(it) { adding = false } })
+    if (adding) AddPhoneDialog(
+        onDismiss = { adding = false },
+        onSave = { phone, agreed ->
+            when {
+                phone.isBlank() -> vm.showError("Type your mobile number in the box first.")
+                !agreed -> vm.showError("Tick the box to confirm you understand the recording rules.")
+                else -> vm.addRecorderPhone(phone) { adding = false }
+            }
+        }
+    )
 
     deleting?.let { r ->
         AlertDialog(
@@ -236,9 +250,11 @@ private fun RecordingRow(
 }
 
 @Composable
-private fun AddPhoneDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun AddPhoneDialog(onDismiss: () -> Unit, onSave: (String, Boolean) -> Unit) {
     var phone by remember { mutableStateOf("") }
     var agreed by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add my number") },
@@ -247,6 +263,8 @@ private fun AddPhoneDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                 OutlinedTextField(
                     value = phone, onValueChange = { phone = it.take(20) }, singleLine = true,
                     label = { Text("Mobile number") },
+                    placeholder = { Text("786 555 1234") },
+                    modifier = Modifier.focusRequester(focus),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
                 )
                 Spacer(Modifier.height(8.dp))
@@ -260,7 +278,7 @@ private fun AddPhoneDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(phone) }, enabled = agreed && phone.isNotBlank()) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { onSave(phone, agreed) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
