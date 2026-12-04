@@ -18,6 +18,7 @@ import com.reputationtenability.scanner.data.Category
 import com.reputationtenability.scanner.data.PhoneCall
 import com.reputationtenability.scanner.data.recentPhoneCalls
 import com.reputationtenability.scanner.data.RecorderState
+import com.reputationtenability.scanner.data.ExhibitList
 import android.media.MediaPlayer
 import com.reputationtenability.scanner.data.Exhibit
 import com.reputationtenability.scanner.data.FiledExhibit
@@ -101,6 +102,8 @@ data class UiState(
     val calls: List<CallEntry> = emptyList(),
     val phoneCalls: List<PhoneCall>? = null,
     val recorder: RecorderState? = null,
+    /** Complaint-ready list + case names, shown in the Exhibits tab. */
+    val exhibitList: ExhibitList? = null,
     /** Recording currently playing, or null. */
     val playingId: Int? = null
 )
@@ -331,6 +334,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun shareHandled() = _state.update { it.copy(share = null) }
     fun printHandled() = _state.update { it.copy(print = null) }
     fun dismissNotice() = _state.update { it.copy(notice = null) }
+    fun showNotice(message: String) = _state.update { it.copy(notice = message) }
 
     /** Build the export in the chosen format and open the share sheet. */
     fun share(format: OutFormat) {
@@ -615,6 +619,44 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy("Loading exhibits…") {
             val list = api.exhibits(token)
             _state.update { it.copy(exhibits = list) }
+        }
+    }
+
+    fun saveExhibitDetails(id: Int, docDate: String, source: String, proves: String, statute: String, filingStatus: String, onDone: () -> Unit) {
+        val token = session.token ?: return logout()
+        if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(docDate)) return showError("Enter the document date as YYYY-MM-DD.")
+        launchBusy("Saving…") {
+            api.updateExhibit(token, id, docDate, source.trim(), proves.trim(), statute.trim(), filingStatus)
+            val list = api.exhibits(token)
+            _state.update { it.copy(exhibits = list, notice = "Evidence log updated.") }
+            onDone()
+        }
+    }
+
+    fun loadExhibitList() {
+        val token = session.token ?: return logout()
+        launchBusy("Building list…") {
+            val l = api.listOfExhibits(token)
+            _state.update { it.copy(exhibitList = l) }
+        }
+    }
+
+    fun saveCase(defendant: String, matter: String) {
+        val token = session.token ?: return logout()
+        launchBusy("Saving case…") {
+            val l = api.saveCase(token, defendant.trim(), matter.trim())
+            _state.update { it.copy(exhibitList = l, notice = "Case saved.") }
+        }
+    }
+
+    fun closeExhibitList() = _state.update { it.copy(exhibitList = null) }
+
+    fun shareExhibitList() {
+        val text = _state.value.exhibitList?.text ?: return
+        launchBusy("Preparing…") {
+            val f = File(File(cache, "exports").apply { mkdirs() }, "List_of_Exhibits.txt")
+            f.writeText(text)
+            _state.update { it.copy(share = ShareRequest(listOf(f), "text/plain", "List of Exhibits")) }
         }
     }
 
