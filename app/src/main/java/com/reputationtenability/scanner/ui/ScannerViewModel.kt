@@ -19,6 +19,7 @@ import com.reputationtenability.scanner.data.PhoneCall
 import com.reputationtenability.scanner.data.recentPhoneCalls
 import com.reputationtenability.scanner.data.RecorderState
 import com.reputationtenability.scanner.data.ExhibitList
+import com.reputationtenability.scanner.data.LoggedViolation
 import android.media.MediaPlayer
 import com.reputationtenability.scanner.data.Exhibit
 import com.reputationtenability.scanner.data.FiledExhibit
@@ -104,6 +105,10 @@ data class UiState(
     val recorder: RecorderState? = null,
     /** Complaint-ready list + case names, shown in the Exhibits tab. */
     val exhibitList: ExhibitList? = null,
+    /** Violation log; null while the panel is closed. */
+    val violations: List<LoggedViolation>? = null,
+    /** Defendant from the case folder, used to prefill new violations. */
+    val caseDefendant: String = "",
     /** Recording currently playing, or null. */
     val playingId: Int? = null
 )
@@ -650,6 +655,39 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeExhibitList() = _state.update { it.copy(exhibitList = null) }
+
+    // ── Violation log ──
+    fun openViolations() {
+        val token = session.token ?: return logout()
+        launchBusy("Loading violation log…") {
+            val list = api.violations(token)
+            val case = runCatching { api.listOfExhibits(token) }.getOrNull()
+            _state.update { it.copy(violations = list, exhibitList = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
+        }
+    }
+
+    fun closeViolations() = _state.update { it.copy(violations = null) }
+
+    fun addViolation(
+        violationDate: String, discoveryDate: String?, defendant: String, statute: String, basis: String,
+        solDeadline: String?, exhibitId: Int?, onDone: () -> Unit
+    ) {
+        val token = session.token ?: return logout()
+        if (defendant.isBlank() || statute.isBlank() || basis.isBlank()) return showError("Fill in the defendant, the statute and the factual basis.")
+        launchBusy("Logging violation…") {
+            val (message, list) = api.addViolation(token, violationDate, discoveryDate, defendant.trim(), statute.trim(), basis.trim(), solDeadline, exhibitId)
+            _state.update { it.copy(violations = list, notice = message) }
+            onDone()
+        }
+    }
+
+    fun deleteViolation(id: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Deleting…") {
+            val list = api.deleteViolation(token, id)
+            _state.update { it.copy(violations = list) }
+        }
+    }
 
     fun shareExhibitList() {
         val text = _state.value.exhibitList?.text ?: return

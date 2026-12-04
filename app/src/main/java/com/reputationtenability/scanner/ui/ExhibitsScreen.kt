@@ -70,6 +70,10 @@ private fun Badge(text: String, color: Color) {
 fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf<Exhibit?>(null) }
+    state.violations?.let { rows ->
+        ViolationLogPanel(vm, state, rows)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -83,6 +87,9 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = vm::refreshExhibits) { Text("Refresh") }
             OutlinedButton(onClick = vm::loadExhibitList, enabled = state.exhibits.isNotEmpty()) { Text("List of exhibits") }
+        }
+        OutlinedButton(onClick = vm::openViolations, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
+            Text("Violation log", color = Gold)
         }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
