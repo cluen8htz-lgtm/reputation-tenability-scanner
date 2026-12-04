@@ -34,6 +34,19 @@ data class Exhibit(
     val createdAt: String? = null
 )
 data class ExhibitList(val text: String, val defendant: String, val matter: String)
+
+/** One row of the violation log, with its own estimated deadline to sue. */
+data class LoggedViolation(
+    val id: Int,
+    val violationDate: String,
+    val discoveryDate: String?,
+    val defendant: String,
+    val statute: String,
+    val basis: String,
+    val solDeadline: String?,
+    val solRule: String,
+    val exhibitId: Int?
+)
 data class FiledExhibit(val exhibitLabel: String, val folder: String, val message: String, val analysisQueued: Boolean)
 
 /** A collection-call note in the portal's Call log (same record the website shows). Never audio. */
@@ -159,6 +172,47 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         val body = JSONObject().put("docDate", docDate).put("source", source).put("proves", proves).put("statute", statute).put("filingStatus", filingStatus)
         call(authed("/api/mobile/fcba/exhibits/$id", token).patch(body.body()).build())
     }
+
+    private fun JSONObject.toViolations(): List<LoggedViolation> {
+        val arr = getJSONArray("violations")
+        return List(arr.length()) { i ->
+            arr.getJSONObject(i).let {
+                LoggedViolation(
+                    id = it.getInt("id"),
+                    violationDate = it.getString("violationDate"),
+                    discoveryDate = it.str("discoveryDate"),
+                    defendant = it.optString("defendant"),
+                    statute = it.optString("statute"),
+                    basis = it.optString("basis"),
+                    solDeadline = it.str("solDeadline"),
+                    solRule = it.optString("solRule"),
+                    exhibitId = if (it.isNull("exhibitId")) null else it.optInt("exhibitId")
+                )
+            }
+        }
+    }
+
+    suspend fun violations(token: String): List<LoggedViolation> =
+        call(authed("/api/mobile/fcba/violations", token).build()).toViolations()
+
+    /** Returns the deadline message and the updated log. */
+    suspend fun addViolation(
+        token: String, violationDate: String, discoveryDate: String?, defendant: String, statute: String,
+        basis: String, solDeadline: String?, exhibitId: Int?
+    ): Pair<String, List<LoggedViolation>> {
+        val body = JSONObject().put("violationDate", violationDate).put("defendant", defendant).put("statute", statute).put("basis", basis)
+        if (discoveryDate != null) body.put("discoveryDate", discoveryDate)
+        if (solDeadline != null) body.put("solDeadline", solDeadline)
+        if (exhibitId != null) body.put("exhibitId", exhibitId)
+        val json = call(authed("/api/mobile/fcba/violations", token).post(body.body()).build())
+        val deadline = json.str("solDeadline")
+        val rule = json.optString("solRule")
+        val message = if (deadline != null) "Violation logged. Estimated deadline to sue: $deadline ($rule)." else "Violation logged. $rule"
+        return message to json.toViolations()
+    }
+
+    suspend fun deleteViolation(token: String, id: Int): List<LoggedViolation> =
+        call(authed("/api/mobile/fcba/violations/$id", token).delete().build()).toViolations()
 
     private fun JSONObject.toList() = ExhibitList(optString("text"), optString("defendant"), optString("matter"))
 
