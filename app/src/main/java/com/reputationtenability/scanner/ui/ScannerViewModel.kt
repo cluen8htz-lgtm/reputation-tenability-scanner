@@ -16,6 +16,8 @@ import com.reputationtenability.scanner.data.ApiException
 import com.reputationtenability.scanner.data.CallEntry
 import com.reputationtenability.scanner.data.Category
 import com.reputationtenability.scanner.data.ServiceRegister
+import com.reputationtenability.scanner.data.Audit
+import com.reputationtenability.scanner.data.AuditIdentity
 import com.reputationtenability.scanner.data.Workspace
 import com.reputationtenability.scanner.data.PhoneCall
 import com.reputationtenability.scanner.data.recentPhoneCalls
@@ -121,7 +123,9 @@ data class UiState(
     /** Proof of Service register; null while the panel is closed. */
     val service: ServiceRegister? = null,
     /** Set while scanning a delivery confirmation or green card for a register row. */
-    val proofTarget: ProofTarget? = null
+    val proofTarget: ProofTarget? = null,
+    /** Metro 2 credit-report audit; null while the panel is closed. */
+    val audit: Audit? = null
 )
 
 val DEFAULT_CATEGORIES = listOf(
@@ -691,7 +695,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy("Loading violation log…") {
             val list = api.violations(token)
             val case = runCatching { api.listOfExhibits(token) }.getOrNull()
-            _state.update { it.copy(violations = list, exhibitList = null, service = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
+            _state.update { it.copy(violations = list, exhibitList = null, service = null, audit = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
         }
     }
 
@@ -723,7 +727,56 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading proof of service…") {
             val reg = api.service(token)
-            _state.update { it.copy(service = reg, violations = null, exhibitList = null) }
+            _state.update { it.copy(service = reg, violations = null, exhibitList = null, audit = null) }
+        }
+    }
+
+    fun openAudit() {
+        val token = session.token ?: return logout()
+        launchBusy("Loading the audit…") {
+            val a = api.audit(token)
+            _state.update { it.copy(audit = a, service = null, violations = null, exhibitList = null) }
+        }
+    }
+
+    fun closeAudit() = _state.update { it.copy(audit = null) }
+
+    /** Adds ([id] null) or updates a tradeline; [fields] is the full tradeline. */
+    fun saveTradeline(id: Int?, fields: org.json.JSONObject, onDone: () -> Unit) {
+        val token = session.token ?: return logout()
+        if (fields.optString("furnisher").isBlank() || fields.optString("accountRoot").isBlank()) return showError("Enter the furnisher and the last digits of the account.")
+        launchBusy("Saving the tradeline…") {
+            val a = api.saveTradeline(token, id, fields)
+            _state.update { it.copy(audit = a, notice = "Tradeline saved. ${a.findings.size} defect(s) found so far.") }
+            onDone()
+        }
+    }
+
+    fun deleteTradeline(id: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Removing…") {
+            val a = api.deleteTradeline(token, id)
+            _state.update { it.copy(audit = a) }
+        }
+    }
+
+    fun saveIdentity(identity: AuditIdentity, onDone: () -> Unit) {
+        val token = session.token ?: return logout()
+        if (identity.ssnLast4 != null && !Regex("^\\d{4}$").matches(identity.ssnLast4)) return showError("SSN: enter the last 4 digits only.")
+        launchBusy("Saving identifiers…") {
+            val a = api.saveIdentity(token, identity)
+            _state.update { it.copy(audit = a, notice = "Identifiers saved.") }
+            onDone()
+        }
+    }
+
+    /** Shares one letter or the defect table as a .txt file. */
+    fun shareAuditText(fileName: String, title: String, text: String) {
+        launchBusy("Preparing…") {
+            val safe = fileName.replace(Regex("[^\\w.-]+"), "_").take(80)
+            val f = File(File(cache, "exports").apply { mkdirs() }, "$safe.txt")
+            f.writeText(text)
+            _state.update { it.copy(share = ShareRequest(listOf(f), "text/plain", title)) }
         }
     }
 
