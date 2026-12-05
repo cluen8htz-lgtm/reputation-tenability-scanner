@@ -17,6 +17,7 @@ import com.reputationtenability.scanner.data.CallEntry
 import com.reputationtenability.scanner.data.Category
 import com.reputationtenability.scanner.data.ServiceRegister
 import com.reputationtenability.scanner.data.Audit
+import com.reputationtenability.scanner.data.Intake
 import com.reputationtenability.scanner.data.AuditIdentity
 import com.reputationtenability.scanner.data.Workspace
 import com.reputationtenability.scanner.data.PhoneCall
@@ -125,7 +126,9 @@ data class UiState(
     /** Set while scanning a delivery confirmation or green card for a register row. */
     val proofTarget: ProofTarget? = null,
     /** Metro 2 credit-report audit; null while the panel is closed. */
-    val audit: Audit? = null
+    val audit: Audit? = null,
+    /** Intake module (questionnaire, extraction sheets, timeline, routing); null while the panel is closed. */
+    val intake: Intake? = null
 )
 
 val DEFAULT_CATEGORIES = listOf(
@@ -695,7 +698,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy("Loading violation log…") {
             val list = api.violations(token)
             val case = runCatching { api.listOfExhibits(token) }.getOrNull()
-            _state.update { it.copy(violations = list, exhibitList = null, service = null, audit = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
+            _state.update { it.copy(violations = list, exhibitList = null, service = null, audit = null, intake = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
         }
     }
 
@@ -727,15 +730,53 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading proof of service…") {
             val reg = api.service(token)
-            _state.update { it.copy(service = reg, violations = null, exhibitList = null, audit = null) }
+            _state.update { it.copy(service = reg, violations = null, exhibitList = null, audit = null, intake = null) }
         }
     }
+
+    fun openIntake() {
+        val token = session.token ?: return logout()
+        launchBusy("Loading the case intake…") {
+            val i = api.intake(token)
+            _state.update { it.copy(intake = i, audit = null, service = null, violations = null, exhibitList = null) }
+        }
+    }
+
+    fun closeIntake() = _state.update { it.copy(intake = null) }
+
+    private fun intakeCall(label: String, notice: String?, onDone: () -> Unit = {}, work: suspend (String) -> Intake) {
+        val token = session.token ?: return logout()
+        launchBusy(label) {
+            val i = work(token)
+            _state.update { it.copy(intake = i, notice = notice ?: it.notice) }
+            onDone()
+        }
+    }
+
+    fun saveIntakeParams(values: org.json.JSONObject, onDone: () -> Unit) =
+        intakeCall("Saving the questionnaire…", "Questionnaire saved. Routing and clocks updated.", onDone) { api.saveIntakeParams(it, values) }
+
+    fun saveIntakeSheet(id: Int?, exhibitId: Int?, title: String?, values: org.json.JSONObject, onDone: () -> Unit) =
+        intakeCall("Saving the sheet…", "Sheet saved. Check it against the document, then confirm it.", onDone) { api.saveIntakeSheet(it, id, exhibitId, title, values) }
+
+    fun confirmIntakeSheet(id: Int, confirmed: Boolean) =
+        intakeCall("Saving…", if (confirmed) "Sheet confirmed." else null) { api.confirmIntakeSheet(it, id, confirmed) }
+
+    fun deleteIntakeSheet(id: Int) = intakeCall("Removing…", null) { api.deleteIntakeSheet(it, id) }
+
+    fun addIntakeEvent(date: String, event: String, source: String?, statute: String?, onDone: () -> Unit) {
+        if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(date.trim())) return showError("Enter the date as YYYY-MM-DD.")
+        if (event.isBlank()) return showError("Describe the event.")
+        intakeCall("Adding the row…", "Timeline row added.", onDone) { api.addIntakeEvent(it, date.trim(), event.trim(), source?.trim()?.ifBlank { null }, statute?.trim()?.ifBlank { null }) }
+    }
+
+    fun deleteIntakeEvent(id: Int) = intakeCall("Removing…", null) { api.deleteIntakeEvent(it, id) }
 
     fun openAudit() {
         val token = session.token ?: return logout()
         launchBusy("Loading the audit…") {
             val a = api.audit(token)
-            _state.update { it.copy(audit = a, service = null, violations = null, exhibitList = null) }
+            _state.update { it.copy(audit = a, service = null, violations = null, exhibitList = null, intake = null) }
         }
     }
 

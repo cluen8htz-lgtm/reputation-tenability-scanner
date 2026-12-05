@@ -67,6 +67,23 @@ data class Audit(
     val verdicts: Map<Int, List<AuditVerdict>>, val letters: List<AuditLetter>, val qc: List<AuditCheck>, val defectTable: String
 )
 
+/** Intake module (workspace questionnaire + Stage 01). Forms are drawn from the field specs the portal sends. */
+data class FieldOption(val value: String, val label: String)
+data class FieldSpec(val key: String, val label: String, val type: String, val options: List<FieldOption>, val hint: String?, val max: Int?)
+data class SectionSpec(val id: String, val title: String, val blurb: String, val fields: List<FieldSpec>)
+data class IntakeFlag(val code: String, val title: String, val detail: String, val cite: String)
+data class IntakeSheet(val id: Int, val exhibitId: Int?, val title: String?, val exhibitLabel: String?, val values: JSONObject, val confirmed: Boolean, val flags: List<IntakeFlag>, val text: String)
+data class TimelineRow(val date: String, val event: String, val source: String, val statute: String, val exhibit: String, val origin: String, val id: Int?)
+data class IntakeRoute(val module: String, val why: String, val urgent: Boolean)
+data class IntakeClock(val label: String, val date: String, val basis: String)
+data class IntakeExhibit(val id: Int, val label: String, val fileName: String, val parentId: Int?)
+data class Intake(
+    val questionnaire: List<SectionSpec>, val sheetSections: List<SectionSpec>, val params: JSONObject, val caseParamsMd: String,
+    val sheets: List<IntakeSheet>, val flagCount: Int, val exhibits: List<IntakeExhibit>, val timeline: List<TimelineRow>,
+    val timelineText: String, val timelineCsv: String, val clocks: List<IntakeClock>, val routes: List<IntakeRoute>,
+    val missingDocs: List<String>, val notes: List<String>, val footer: String
+)
+
 /** A collection-call note in the portal's Call log (same record the website shows). Never audio. */
 data class CallEntry(
     val id: Int,
@@ -382,6 +399,69 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
             .forEach { (k, v) -> body.put(k, v ?: JSONObject.NULL) }
         return call(authed("/api/mobile/audit/identity", token).put(body.body()).build()).toAudit()
     }
+
+    private fun org.json.JSONArray?.strings(): List<String> = (0 until (this?.length() ?: 0)).map { this!!.optString(it) }
+    private fun JSONObject.intOrNull(key: String) = if (isNull(key) || !has(key)) null else optInt(key)
+
+    private fun JSONObject.toSections(key: String): List<SectionSpec> = optJSONArray(key).objs().map { s ->
+        SectionSpec(s.optString("id"), s.optString("title"), s.optString("blurb"), s.optJSONArray("fields").objs().map { f ->
+            FieldSpec(f.optString("key"), f.optString("label"), f.optString("type"),
+                f.optJSONArray("options").objs().map { FieldOption(it.optString("value"), it.optString("label")) }, f.str("hint"), f.intOrNull("max"))
+        })
+    }
+
+    private fun JSONObject.toIntake(): Intake = Intake(
+        questionnaire = toSections("questionnaire"),
+        sheetSections = toSections("sheetSections"),
+        params = optJSONObject("params") ?: JSONObject(),
+        caseParamsMd = optString("caseParamsMd"),
+        sheets = optJSONArray("sheets").objs().map { s ->
+            IntakeSheet(
+                id = s.getInt("id"), exhibitId = s.intOrNull("exhibitId"), title = s.str("title"), exhibitLabel = s.str("exhibitLabel"),
+                values = s.optJSONObject("values") ?: JSONObject(), confirmed = s.optBoolean("confirmed"),
+                flags = s.optJSONArray("flags").objs().map { IntakeFlag(it.optString("code"), it.optString("title"), it.optString("detail"), it.optString("cite")) },
+                text = s.optString("text")
+            )
+        },
+        flagCount = optJSONArray("flags")?.length() ?: 0,
+        exhibits = optJSONArray("exhibits").objs().map { IntakeExhibit(it.getInt("id"), it.optString("exhibitLabel"), it.optString("fileName"), it.intOrNull("parentId")) },
+        timeline = optJSONArray("timeline").objs().map {
+            TimelineRow(it.optString("date"), it.optString("event"), it.optString("source"), it.optString("statute"), it.optString("exhibit"), it.optString("origin"), it.intOrNull("id"))
+        },
+        timelineText = optString("timelineText"),
+        timelineCsv = optString("timelineCsv"),
+        clocks = optJSONArray("clocks").objs().map { IntakeClock(it.optString("label"), it.optString("date"), it.optString("basis")) },
+        routes = optJSONArray("routes").objs().map { IntakeRoute(it.optString("module"), it.optString("why"), it.optBoolean("urgent")) },
+        missingDocs = optJSONArray("missingDocs").strings(),
+        notes = optJSONArray("notes").strings(),
+        footer = optString("footer")
+    )
+
+    suspend fun intake(token: String): Intake = call(authed("/api/mobile/intake", token).build()).toIntake()
+
+    suspend fun saveIntakeParams(token: String, values: JSONObject): Intake =
+        call(authed("/api/mobile/intake/params", token).put(values.body()).build()).toIntake()
+
+    /** Adds ([id] null) or replaces an extraction sheet; saving clears its confirmation. */
+    suspend fun saveIntakeSheet(token: String, id: Int?, exhibitId: Int?, title: String?, values: JSONObject): Intake {
+        val body = JSONObject().put("values", values).put("exhibitId", exhibitId ?: JSONObject.NULL).put("title", title ?: JSONObject.NULL)
+        val req = if (id == null) authed("/api/mobile/intake/sheets", token).post(body.body()) else authed("/api/mobile/intake/sheets/$id", token).put(body.body())
+        return call(req.build()).toIntake()
+    }
+
+    suspend fun confirmIntakeSheet(token: String, id: Int, confirmed: Boolean): Intake =
+        call(authed("/api/mobile/intake/sheets/$id/confirm", token).post(JSONObject().put("confirmed", confirmed).body()).build()).toIntake()
+
+    suspend fun deleteIntakeSheet(token: String, id: Int): Intake =
+        call(authed("/api/mobile/intake/sheets/$id", token).delete().build()).toIntake()
+
+    suspend fun addIntakeEvent(token: String, date: String, event: String, source: String?, statute: String?): Intake {
+        val body = JSONObject().put("date", date).put("event", event).put("source", source ?: JSONObject.NULL).put("statute", statute ?: JSONObject.NULL)
+        return call(authed("/api/mobile/intake/events", token).post(body.body()).build()).toIntake()
+    }
+
+    suspend fun deleteIntakeEvent(token: String, id: Int): Intake =
+        call(authed("/api/mobile/intake/events/$id", token).delete().build()).toIntake()
 
     suspend fun deleteViolation(token: String, id: Int): List<LoggedViolation> =
         call(authed("/api/mobile/fcba/violations/$id", token).delete().build()).toViolations()
