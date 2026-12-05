@@ -82,6 +82,10 @@ data class RecorderState(
     val recordings: List<Recording>
 )
 
+/** One file of the ICM workspace document (GET /api/workspace). */
+data class WorkspaceSection(val id: String, val path: String, val group: String, val title: String, val module: String?, val text: String)
+data class Workspace(val build: String, val compiled: String, val pages: Int, val knownGaps: List<String>, val sections: List<WorkspaceSection>)
+
 class ApiException(message: String, val unauthorized: Boolean = false) : Exception(message)
 
 /** Talks to the Reputation Tenability portal's /api/mobile endpoints. */
@@ -209,6 +213,34 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         val rule = json.optString("solRule")
         val message = if (deadline != null) "Violation logged. Estimated deadline to sue: $deadline ($rule)." else "Violation logged. $rule"
         return message to json.toViolations()
+    }
+
+    suspend fun workspace(token: String): Workspace {
+        val json = call(authed("/api/workspace", token).build())
+        val gaps = json.optJSONArray("knownGaps")
+        val arr = json.optJSONArray("sections")
+        return Workspace(
+            build = json.optString("build"),
+            compiled = json.optString("compiled"),
+            pages = json.optInt("pages"),
+            knownGaps = (0 until (gaps?.length() ?: 0)).map { gaps!!.getString(it) },
+            sections = (0 until (arr?.length() ?: 0)).map { i ->
+                val o = arr!!.getJSONObject(i)
+                WorkspaceSection(o.optString("id"), o.optString("path"), o.optString("group"), o.optString("title"), o.str("module"), o.optString("text"))
+            }
+        )
+    }
+
+    /** Saves the original workspace PDF to [dest]. */
+    suspend fun workspacePdf(token: String, dest: File) = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(authed("/api/workspace/pdf", token).build()).execute().use { res ->
+                if (!res.isSuccessful) throw ApiException("Could not download the PDF (${res.code}).", res.code == 401)
+                dest.outputStream().use { out -> res.body!!.byteStream().copyTo(out) }
+            }
+        } catch (e: IOException) {
+            throw ApiException("No connection to the portal. Check your internet and try again.")
+        }
     }
 
     suspend fun deleteViolation(token: String, id: Int): List<LoggedViolation> =
