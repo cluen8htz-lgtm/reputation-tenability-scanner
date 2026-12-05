@@ -82,6 +82,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         AuditPanel(vm, state, a)
         return
     }
+    state.intake?.let { i ->
+        IntakePanel(vm, state, i)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -104,8 +108,13 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
                 Text("Proof of service", color = Gold, maxLines = 1)
             }
         }
-        OutlinedButton(onClick = vm::openAudit, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
-            Text("Credit report audit (Metro 2)", color = Gold, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+            OutlinedButton(onClick = vm::openIntake, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
+                Text("Case intake", color = Gold, maxLines = 1)
+            }
+            OutlinedButton(onClick = vm::openAudit, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
+                Text("Credit audit", color = Gold, maxLines = 1)
+            }
         }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
