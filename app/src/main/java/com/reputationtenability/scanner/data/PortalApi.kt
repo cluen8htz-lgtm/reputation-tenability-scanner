@@ -84,6 +84,26 @@ data class Intake(
     val missingDocs: List<String>, val notes: List<String>, val footer: String
 )
 
+/** Dispute Center (Stage 03): bureau-first packets, furnisher escalation, violation suggestions. */
+data class DisputeItem(val field: String, val reported: String, val correct: String, val why: String)
+data class DisputeRound(
+    val id: Int, val kind: String, val bureau: String?, val label: String, val approved: Boolean, val serviceEntryId: Int?,
+    val mailedDate: String?, val deliveredDate: String?, val trackingNumber: String?, val extended: Boolean, val result: String, val resultLabel: String,
+    val resultDate: String?, val noticesProduced: Boolean, val docsProduced: Boolean, val deadline: String?, val basis: String, val overdue: Boolean, val letter: String
+)
+data class DisputeSuggestion(val key: String, val date: String, val defendant: String, val statute: String, val basis: String)
+data class DisputeCase(
+    val id: Int, val furnisher: String, val furnisherAddress: String?, val accountLast4: String, val playbook: String, val playbookLabel: String,
+    val items: List<DisputeItem>, val reportPulledDate: String?, val dofd: String?, val reportedBalance: Int?, val form1099: String?, val form1099Date: String?,
+    val form1099Amount: Int?, val exhibitIds: List<Int>, val gateOpen: Boolean, val gateMissing: List<String>, val vague: List<String>, val next: String,
+    val notes1099: List<String>, val suggestions: List<DisputeSuggestion>, val accepted: List<DisputeSuggestion>, val rounds: List<DisputeRound>
+)
+data class ServiceOption(val id: Int, val letter: String, val trackingNumber: String)
+data class DisputeCenter(
+    val disputes: List<DisputeCase>, val fields: List<String>, val playbooks: List<FieldOption>, val results: List<FieldOption>,
+    val exhibits: List<IntakeExhibit>, val service: List<ServiceOption>, val consumerMissing: Boolean, val footer: String
+)
+
 /** A collection-call note in the portal's Call log (same record the website shows). Never audio. */
 data class CallEntry(
     val id: Int,
@@ -462,6 +482,63 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
 
     suspend fun deleteIntakeEvent(token: String, id: Int): Intake =
         call(authed("/api/mobile/intake/events/$id", token).delete().build()).toIntake()
+
+    private fun JSONObject.toSuggestion() = DisputeSuggestion(optString("key"), optString("date"), optString("defendant"), optString("statute"), optString("basis"))
+
+    private fun JSONObject.toDisputes(): DisputeCenter = DisputeCenter(
+        disputes = optJSONArray("disputes").objs().map { d ->
+            val gate = d.optJSONObject("gate") ?: JSONObject()
+            val ex = d.optJSONArray("exhibitIds")
+            DisputeCase(
+                id = d.getInt("id"), furnisher = d.optString("furnisher"), furnisherAddress = d.str("furnisherAddress"), accountLast4 = d.optString("accountLast4"),
+                playbook = d.optString("playbook"), playbookLabel = d.optString("playbookLabel"),
+                items = d.optJSONArray("items").objs().map { DisputeItem(it.optString("field"), it.optString("reported"), it.optString("correct"), it.optString("why")) },
+                reportPulledDate = d.str("reportPulledDate"), dofd = d.str("dofd"), reportedBalance = d.intOrNull("reportedBalance"), form1099 = d.str("form1099"),
+                form1099Date = d.str("form1099Date"), form1099Amount = d.intOrNull("form1099Amount"),
+                exhibitIds = (0 until (ex?.length() ?: 0)).map { ex!!.getInt(it) },
+                gateOpen = gate.optBoolean("open"), gateMissing = gate.optJSONArray("missing").strings(), vague = d.optJSONArray("vague").strings(),
+                next = d.optString("next"), notes1099 = d.optJSONArray("notes1099").strings(),
+                suggestions = d.optJSONArray("suggestions").objs().map { it.toSuggestion() }, accepted = d.optJSONArray("accepted").objs().map { it.toSuggestion() },
+                rounds = d.optJSONArray("rounds").objs().map { r ->
+                    val clock = r.optJSONObject("clock") ?: JSONObject()
+                    DisputeRound(
+                        id = r.getInt("id"), kind = r.optString("kind"), bureau = r.str("bureau"), label = r.optString("label"), approved = r.optBoolean("approved"),
+                        serviceEntryId = r.intOrNull("serviceEntryId"), mailedDate = r.str("mailedDate"), deliveredDate = r.str("deliveredDate"), trackingNumber = r.str("trackingNumber"),
+                        extended = r.optBoolean("extended"), result = r.optString("result"), resultLabel = r.optString("resultLabel"), resultDate = r.str("resultDate"),
+                        noticesProduced = r.optBoolean("noticesProduced"), docsProduced = r.optBoolean("docsProduced"), deadline = clock.str("deadline"),
+                        basis = clock.optString("basis"), overdue = r.optBoolean("overdue"), letter = r.optString("letter")
+                    )
+                }
+            )
+        },
+        fields = optJSONArray("fields").strings(),
+        playbooks = optJSONArray("playbooks").objs().map { FieldOption(it.optString("value"), it.optString("label")) },
+        results = optJSONArray("results").objs().map { FieldOption(it.optString("value"), it.optString("label")) },
+        exhibits = optJSONArray("exhibits").objs().map { IntakeExhibit(it.getInt("id"), it.optString("exhibitLabel"), it.optString("fileName"), it.intOrNull("parentId")) },
+        service = optJSONArray("service").objs().map { ServiceOption(it.getInt("id"), it.optString("letter"), it.optString("trackingNumber")) },
+        consumerMissing = optBoolean("consumerMissing"),
+        footer = optString("footer")
+    )
+
+    suspend fun disputes(token: String): DisputeCenter = call(authed("/api/mobile/disputes", token).build()).toDisputes()
+
+    /** Creates ([id] null; the three bureau packets come with it) or updates a dispute. [fields] is the full dispute. */
+    suspend fun saveDispute(token: String, id: Int?, fields: JSONObject): DisputeCenter =
+        call((if (id == null) authed("/api/mobile/disputes", token).post(fields.body()) else authed("/api/mobile/disputes/$id", token).put(fields.body())).build()).toDisputes()
+
+    suspend fun deleteDispute(token: String, id: Int): DisputeCenter = call(authed("/api/mobile/disputes/$id", token).delete().build()).toDisputes()
+
+    suspend fun addDisputeRound(token: String, disputeId: Int, kind: String): DisputeCenter =
+        call(authed("/api/mobile/disputes/$disputeId/rounds", token).post(JSONObject().put("kind", kind).body()).build()).toDisputes()
+
+    suspend fun patchDisputeRound(token: String, roundId: Int, patch: JSONObject): DisputeCenter =
+        call(authed("/api/mobile/disputes/rounds/$roundId", token).patch(patch.body()).build()).toDisputes()
+
+    suspend fun deleteDisputeRound(token: String, roundId: Int): DisputeCenter =
+        call(authed("/api/mobile/disputes/rounds/$roundId", token).delete().build()).toDisputes()
+
+    suspend fun acceptDisputeViolation(token: String, disputeId: Int, key: String): DisputeCenter =
+        call(authed("/api/mobile/disputes/$disputeId/violations", token).post(JSONObject().put("key", key).body()).build()).toDisputes()
 
     suspend fun deleteViolation(token: String, id: Int): List<LoggedViolation> =
         call(authed("/api/mobile/fcba/violations/$id", token).delete().build()).toViolations()

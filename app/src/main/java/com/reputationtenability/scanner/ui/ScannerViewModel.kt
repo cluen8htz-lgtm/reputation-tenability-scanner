@@ -18,6 +18,7 @@ import com.reputationtenability.scanner.data.Category
 import com.reputationtenability.scanner.data.ServiceRegister
 import com.reputationtenability.scanner.data.Audit
 import com.reputationtenability.scanner.data.Intake
+import com.reputationtenability.scanner.data.DisputeCenter
 import com.reputationtenability.scanner.data.AuditIdentity
 import com.reputationtenability.scanner.data.Workspace
 import com.reputationtenability.scanner.data.PhoneCall
@@ -128,7 +129,9 @@ data class UiState(
     /** Metro 2 credit-report audit; null while the panel is closed. */
     val audit: Audit? = null,
     /** Intake module (questionnaire, extraction sheets, timeline, routing); null while the panel is closed. */
-    val intake: Intake? = null
+    val intake: Intake? = null,
+    /** Dispute Center; null while the panel is closed. */
+    val disputes: DisputeCenter? = null
 )
 
 val DEFAULT_CATEGORIES = listOf(
@@ -698,7 +701,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy("Loading violation log…") {
             val list = api.violations(token)
             val case = runCatching { api.listOfExhibits(token) }.getOrNull()
-            _state.update { it.copy(violations = list, exhibitList = null, service = null, audit = null, intake = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
+            _state.update { it.copy(violations = list, exhibitList = null, service = null, audit = null, intake = null, disputes = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
         }
     }
 
@@ -730,15 +733,45 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading proof of service…") {
             val reg = api.service(token)
-            _state.update { it.copy(service = reg, violations = null, exhibitList = null, audit = null, intake = null) }
+            _state.update { it.copy(service = reg, violations = null, exhibitList = null, audit = null, intake = null, disputes = null) }
         }
     }
+
+    fun openDisputes() {
+        val token = session.token ?: return logout()
+        launchBusy("Loading the Dispute Center…") {
+            val d = api.disputes(token)
+            _state.update { it.copy(disputes = d, intake = null, audit = null, service = null, violations = null, exhibitList = null) }
+        }
+    }
+
+    fun closeDisputes() = _state.update { it.copy(disputes = null) }
+
+    private fun disputeCall(label: String, notice: String?, onDone: () -> Unit = {}, work: suspend (String) -> DisputeCenter) {
+        val token = session.token ?: return logout()
+        launchBusy(label) {
+            val d = work(token)
+            _state.update { it.copy(disputes = d, notice = notice ?: it.notice) }
+            onDone()
+        }
+    }
+
+    fun saveDispute(id: Int?, fields: org.json.JSONObject, onDone: () -> Unit) {
+        if (fields.optString("furnisher").isBlank() || fields.optString("accountLast4").isBlank()) return showError("Enter the furnisher and the last digits of the account.")
+        disputeCall("Saving the dispute…", if (id == null) "Dispute created with one packet per bureau. Review each packet before mailing." else "Dispute updated. Letters redrafted.", onDone) { api.saveDispute(it, id, fields) }
+    }
+
+    fun deleteDispute(id: Int) = disputeCall("Deleting…", null) { api.deleteDispute(it, id) }
+    fun addDisputeRound(disputeId: Int, kind: String) = disputeCall("Adding the letter…", "Letter drafted. Review and approve it before mailing.") { api.addDisputeRound(it, disputeId, kind) }
+    fun patchDisputeRound(roundId: Int, patch: org.json.JSONObject) = disputeCall("Saving…", null) { api.patchDisputeRound(it, roundId, patch) }
+    fun deleteDisputeRound(roundId: Int) = disputeCall("Removing…", null) { api.deleteDisputeRound(it, roundId) }
+    fun acceptDisputeViolation(disputeId: Int, key: String) = disputeCall("Logging the violation…", "Added to the violation log with its own deadline.") { api.acceptDisputeViolation(it, disputeId, key) }
 
     fun openIntake() {
         val token = session.token ?: return logout()
         launchBusy("Loading the case intake…") {
             val i = api.intake(token)
-            _state.update { it.copy(intake = i, audit = null, service = null, violations = null, exhibitList = null) }
+            _state.update { it.copy(intake = i, audit = null, service = null, violations = null, exhibitList = null, disputes = null) }
         }
     }
 
@@ -776,7 +809,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading the audit…") {
             val a = api.audit(token)
-            _state.update { it.copy(audit = a, service = null, violations = null, exhibitList = null, intake = null) }
+            _state.update { it.copy(audit = a, service = null, violations = null, exhibitList = null, intake = null, disputes = null) }
         }
     }
 
