@@ -49,6 +49,24 @@ data class LoggedViolation(
 )
 data class FiledExhibit(val exhibitLabel: String, val folder: String, val message: String, val analysisQueued: Boolean)
 
+/** Metro 2 audit (workspace SOP-FCRA-001). Fields mirror the portal's m2_tradelines table; money is whole dollars. */
+data class AuditTradeline(
+    val id: Int, val bureau: String, val furnisher: String, val accountRoot: String, val role: String,
+    val originalCreditor: String?, val accountStatus: String?, val paymentHistory: String?, val dofd: String?,
+    val currentBalance: Int?, val dateReported: String?, val balanceSince: String?, val ecoa: String?, val excerpt: String?,
+    /** Every field as the portal sent it, so an edit keeps the fields the app doesn't show. */
+    val raw: JSONObject
+)
+data class AuditFinding(val flag: Int, val title: String, val item: String, val bureaus: List<String>, val fields: String, val defect: String, val cite: String, val verdict: String)
+data class AuditVerdict(val field: String, val verdict: String, val note: String)
+data class AuditLetter(val kind: String, val to: String, val title: String, val text: String)
+data class AuditCheck(val check: String, val ok: Boolean, val detail: String)
+data class AuditIdentity(val bureau: String, val names: String?, val ssnLast4: String?, val dob: String?, val addresses: String?)
+data class Audit(
+    val tradelines: List<AuditTradeline>, val identities: List<AuditIdentity>, val findings: List<AuditFinding>,
+    val verdicts: Map<Int, List<AuditVerdict>>, val letters: List<AuditLetter>, val qc: List<AuditCheck>, val defectTable: String
+)
+
 /** A collection-call note in the portal's Call log (same record the website shows). Never audio. */
 data class CallEntry(
     val id: Int,
@@ -322,6 +340,47 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
             .build()
         val json = call(authed("/api/mobile/service/$id/proof", token).post(body).build())
         return json.optString("message") to json.toRegister()
+    }
+
+    private fun org.json.JSONArray?.objs(): List<JSONObject> = (0 until (this?.length() ?: 0)).map { this!!.getJSONObject(it) }
+
+    private fun JSONObject.toAudit(): Audit = Audit(
+        tradelines = optJSONArray("tradelines").objs().map { o ->
+            AuditTradeline(
+                id = o.getInt("id"), bureau = o.optString("bureau"), furnisher = o.optString("furnisher"), accountRoot = o.optString("accountRoot"),
+                role = o.optString("role", "original_creditor"), originalCreditor = o.str("originalCreditor"), accountStatus = o.str("accountStatus"),
+                paymentHistory = o.str("paymentHistory"), dofd = o.str("dofd"), currentBalance = if (o.isNull("currentBalance")) null else o.optInt("currentBalance"),
+                dateReported = o.str("dateReported"), balanceSince = o.str("balanceSince"), ecoa = o.str("ecoa"), excerpt = o.str("excerpt"), raw = o
+            )
+        },
+        identities = optJSONArray("identities").objs().map { AuditIdentity(it.optString("bureau"), it.str("names"), it.str("ssnLast4"), it.str("dob"), it.str("addresses")) },
+        findings = optJSONArray("findings").objs().map { f ->
+            val b = f.optJSONArray("bureaus")
+            AuditFinding(f.optInt("flag"), f.optString("title"), f.optString("item"), (0 until (b?.length() ?: 0)).map { b!!.getString(it) },
+                f.optString("fields"), f.optString("defect"), f.optString("cite"), f.optString("verdict"))
+        },
+        verdicts = optJSONArray("verdicts").objs().associate { v ->
+            v.getInt("tradelineId") to v.optJSONArray("fields").objs().map { AuditVerdict(it.optString("field"), it.optString("verdict"), it.optString("note")) }
+        },
+        letters = optJSONArray("letters").objs().map { AuditLetter(it.optString("kind"), it.optString("to"), it.optString("title"), it.optString("text")) },
+        qc = optJSONArray("qc").objs().map { AuditCheck(it.optString("check"), it.optBoolean("ok"), it.optString("detail")) },
+        defectTable = optString("defectTable")
+    )
+
+    suspend fun audit(token: String): Audit = call(authed("/api/mobile/audit", token).build()).toAudit()
+
+    /** Adds ([id] null) or replaces a tradeline. [fields] is the full tradeline as the portal expects it. */
+    suspend fun saveTradeline(token: String, id: Int?, fields: JSONObject): Audit =
+        call((if (id == null) authed("/api/mobile/audit/tradelines", token).post(fields.body()) else authed("/api/mobile/audit/tradelines/$id", token).put(fields.body())).build()).toAudit()
+
+    suspend fun deleteTradeline(token: String, id: Int): Audit =
+        call(authed("/api/mobile/audit/tradelines/$id", token).delete().build()).toAudit()
+
+    suspend fun saveIdentity(token: String, identity: AuditIdentity): Audit {
+        val body = JSONObject().put("bureau", identity.bureau)
+        listOf("names" to identity.names, "ssnLast4" to identity.ssnLast4, "dob" to identity.dob, "addresses" to identity.addresses)
+            .forEach { (k, v) -> body.put(k, v ?: JSONObject.NULL) }
+        return call(authed("/api/mobile/audit/identity", token).put(body.body()).build()).toAudit()
     }
 
     suspend fun deleteViolation(token: String, id: Int): List<LoggedViolation> =
