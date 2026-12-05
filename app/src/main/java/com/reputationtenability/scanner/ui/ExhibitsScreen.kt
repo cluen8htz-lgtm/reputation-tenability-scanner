@@ -86,6 +86,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         IntakePanel(vm, state, i)
         return
     }
+    state.disputes?.let { d ->
+        DisputesPanel(vm, state, d)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -115,6 +119,9 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
             OutlinedButton(onClick = vm::openAudit, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
                 Text("Credit audit", color = Gold, maxLines = 1)
             }
+        }
+        OutlinedButton(onClick = vm::openDisputes, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
+            Text("Dispute Center", color = Gold, maxLines = 1)
         }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
