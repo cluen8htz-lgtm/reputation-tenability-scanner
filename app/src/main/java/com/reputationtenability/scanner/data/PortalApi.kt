@@ -104,6 +104,19 @@ data class DisputeCenter(
     val exhibits: List<IntakeExhibit>, val service: List<ServiceOption>, val consumerMissing: Boolean, val footer: String
 )
 
+/** The Operator (workspace app agent): Blueprint rule checks, per-file output contract, JSON backup. Rule-based. */
+data class OpRule(val rule: Int, val title: String, val cite: String, val tone: String, val detail: String, val items: List<String>)
+data class OpStep(val label: String, val done: Boolean)
+data class OpFile(
+    val id: Int, val exhibitLabel: String, val fileName: String, val status: String, val folder: String, val signal: String, val hook: String,
+    val hintStatute: String?, val hintPrompt: String?, val injuryLikely: Boolean, val injury: String?, val injuryNote: String?, val steps: List<OpStep>, val contract: String
+)
+data class Operator(
+    val defendant: String?, val rules: List<OpRule>, val warnings: Int, val files: List<OpFile>, val folders: List<Pair<String, Int>>,
+    val listOfExhibits: String, val backupDue: Boolean, val lastBackupAt: String?, val footer: String
+)
+data class OperatorBackup(val fileName: String, val json: String)
+
 /** Case-law bank (Stage 09): 8-part entries, append-only once reviewed, retrieval, PRECEDENT ATTACHED blocks. */
 data class CaselawQuote(val text: String, val pinpoint: String, val topic: String?)
 data class CaselawEntry(
@@ -606,6 +619,41 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
             circuits = options.optJSONArray("circuits").strings(),
             footer = optString("footer")
         )
+    }
+
+    private fun JSONObject.toOperator(): Operator = Operator(
+        defendant = str("defendant"),
+        rules = optJSONArray("rules").objs().map { OpRule(it.optInt("rule"), it.optString("title"), it.optString("cite"), it.optString("tone"), it.optString("detail"), it.optJSONArray("items").strings()) },
+        warnings = optInt("warnings"),
+        files = optJSONArray("files").objs().map { f ->
+            val hint = f.optJSONObject("hint")
+            OpFile(
+                id = f.getInt("id"), exhibitLabel = f.optString("exhibitLabel"), fileName = f.optString("fileName"), status = f.optString("status"),
+                folder = f.optString("blueprintFolder"), signal = f.optString("signal"), hook = f.optString("hook"),
+                hintStatute = hint?.optString("statute"), hintPrompt = hint?.optString("prompt"), injuryLikely = f.optBoolean("injuryLikely"),
+                injury = f.str("injury"), injuryNote = f.str("injuryNote"),
+                steps = f.optJSONArray("steps").objs().map { OpStep(it.optString("label"), it.optBoolean("done")) }, contract = f.optString("contract")
+            )
+        },
+        folders = optJSONArray("folders").objs().map { it.optString("name") to it.optInt("count") },
+        listOfExhibits = optString("listOfExhibits"),
+        backupDue = optBoolean("backupDue"),
+        lastBackupAt = str("lastBackupAt"),
+        footer = optString("footer")
+    )
+
+    suspend fun operator(token: String): Operator = call(authed("/api/mobile/operator", token).build()).toOperator()
+
+    suspend fun operatorInjury(token: String, exhibitId: Int, injury: String, note: String?): Operator =
+        call(authed("/api/mobile/operator/exhibits/$exhibitId/injury", token).put(JSONObject().put("injury", injury).put("injuryNote", note ?: JSONObject.NULL).body()).build()).toOperator()
+
+    /** Logs the suggested violation row with the client's specific factual basis (its own deadline). */
+    suspend fun operatorViolation(token: String, exhibitId: Int, basis: String): Operator =
+        call(authed("/api/mobile/operator/exhibits/$exhibitId/violation", token).post(JSONObject().put("basis", basis).body()).build()).toOperator()
+
+    suspend fun operatorBackup(token: String): OperatorBackup {
+        val o = call(authed("/api/mobile/operator/backup", token).post(JSONObject().body()).build())
+        return OperatorBackup(o.optString("fileName"), o.optString("json"))
     }
 
     suspend fun caselaw(token: String): CaselawBank = call(authed("/api/mobile/caselaw", token).build()).toCaselaw()

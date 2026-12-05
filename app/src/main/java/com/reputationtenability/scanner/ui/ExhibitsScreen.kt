@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -94,6 +96,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         CaselawPanel(vm, state, b)
         return
     }
+    state.operator?.let { o ->
+        OperatorPanel(vm, state, o)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -132,6 +138,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
                 Text("Case-law bank", color = Gold, maxLines = 1)
             }
         }
+        Button(
+            onClick = vm::openOperator, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+        ) { Text("The Operator: check my file", maxLines = 1) }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
             Text("No exhibits yet. Scan your first statement.", color = Muted)
