@@ -104,6 +104,27 @@ data class DisputeCenter(
     val exhibits: List<IntakeExhibit>, val service: List<ServiceOption>, val consumerMissing: Boolean, val footer: String
 )
 
+/** Case-law bank (Stage 09): 8-part entries, append-only once reviewed, retrieval, PRECEDENT ATTACHED blocks. */
+data class CaselawQuote(val text: String, val pinpoint: String, val topic: String?)
+data class CaselawEntry(
+    val id: Int, val caseName: String, val citation: String, val court: String, val year: Int, val judge: String?, val posture: String, val level: String,
+    val circuit: String?, val state: String?, val holding: String, val statutes: List<String>, val elements: List<String>, val issue: String, val side: String,
+    val winningFacts: String, val losingFacts: String, val damages: String, val quotes: List<CaselawQuote>, val reviewed: Boolean, val supersedesId: Int?,
+    val supersededById: Int?, val cite: String, val current: Boolean, val missing: List<String>, val warnings: List<String>, val weightLabel: String,
+    val weightNote: String, val weightOutside: Boolean, val levelLabel: String, val postureLabel: String, val statuteLabels: List<String>, val bankLine: String, val text: String
+)
+data class CaselawUse(val id: Int, val cite: String, val exhibitLabel: String, val because: String, val problems: List<String>, val block: String)
+data class CaselawPick(val id: Int, val cite: String, val quote: String?, val weight: String)
+data class CaselawRetrieval(val statute: String, val label: String, val binding: CaselawPick?, val persuasive: CaselawPick?, val defense: CaselawPick?, val gaps: List<String>)
+data class CaselawStatute(val value: String, val label: String, val elements: List<String>)
+data class PatternTopic(val label: String, val count: Int?)
+data class PatternBank(val bank: String, val count: Int, val topics: List<PatternTopic>)
+data class CaselawBank(
+    val caseState: String?, val entries: List<CaselawEntry>, val uses: List<CaselawUse>, val retrieval: List<CaselawRetrieval>, val coverage: List<PatternBank>,
+    val exhibits: List<IntakeExhibit>, val statutes: List<CaselawStatute>, val topics: List<FieldOption>, val postures: List<FieldOption>, val levels: List<FieldOption>,
+    val circuits: List<String>, val footer: String
+)
+
 /** A collection-call note in the portal's Call log (same record the website shows). Never audio. */
 data class CallEntry(
     val id: Int,
@@ -539,6 +560,69 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
 
     suspend fun acceptDisputeViolation(token: String, disputeId: Int, key: String): DisputeCenter =
         call(authed("/api/mobile/disputes/$disputeId/violations", token).post(JSONObject().put("key", key).body()).build()).toDisputes()
+
+    private fun JSONObject.toPick(): CaselawPick {
+        val q = optJSONObject("quote")
+        return CaselawPick(getInt("id"), optString("cite"), q?.let { "\"${it.optString("text")}\" (at ${it.optString("pinpoint")})" }, optString("weight"))
+    }
+
+    private fun org.json.JSONArray?.options() = objs().map { FieldOption(it.optString("value"), it.optString("label")) }
+
+    private fun JSONObject.toCaselaw(): CaselawBank {
+        val options = optJSONObject("options") ?: JSONObject()
+        return CaselawBank(
+            caseState = str("caseState"),
+            entries = optJSONArray("entries").objs().map { e ->
+                val w = e.optJSONObject("weight") ?: JSONObject()
+                CaselawEntry(
+                    id = e.getInt("id"), caseName = e.optString("caseName"), citation = e.optString("citation"), court = e.optString("court"), year = e.optInt("year"),
+                    judge = e.str("judge"), posture = e.optString("posture"), level = e.optString("level"), circuit = e.str("circuit"), state = e.str("state"),
+                    holding = e.optString("holding"), statutes = e.optJSONArray("statutes").strings(), elements = e.optJSONArray("elements").strings(), issue = e.optString("issue"),
+                    side = e.optString("side"), winningFacts = e.optString("winningFacts"), losingFacts = e.optString("losingFacts"), damages = e.optString("damages"),
+                    quotes = e.optJSONArray("quotes").objs().map { CaselawQuote(it.optString("text"), it.optString("pinpoint"), it.str("topic")) },
+                    reviewed = e.optBoolean("reviewed"), supersedesId = e.intOrNull("supersedesId"), supersededById = e.intOrNull("supersededById"), cite = e.optString("cite"),
+                    current = e.optBoolean("current"), missing = e.optJSONArray("missing").strings(), warnings = e.optJSONArray("warnings").strings(),
+                    weightLabel = w.optString("label"), weightNote = w.optString("note"), weightOutside = w.optBoolean("outside"), levelLabel = e.optString("levelLabel"),
+                    postureLabel = e.optString("postureLabel"), statuteLabels = e.optJSONArray("statuteLabels").strings(), bankLine = e.optString("bankLine"), text = e.optString("text")
+                )
+            },
+            uses = optJSONArray("uses").objs().map {
+                CaselawUse(it.getInt("id"), it.optString("cite"), it.optString("exhibitLabel"), it.optString("because"), it.optJSONArray("problems").strings(), it.optString("block"))
+            },
+            retrieval = optJSONArray("retrieval").objs().map { r ->
+                CaselawRetrieval(
+                    r.optString("statute"), r.optString("label"), r.optJSONObject("binding")?.toPick(), r.optJSONObject("persuasive")?.toPick(),
+                    r.optJSONObject("defense")?.toPick(), r.optJSONArray("gaps").strings()
+                )
+            },
+            coverage = optJSONArray("coverage").objs().map { b ->
+                PatternBank(b.optString("bank"), b.optInt("count"), b.optJSONArray("topics").objs().map { PatternTopic(it.optString("label"), it.intOrNull("count")) })
+            },
+            exhibits = optJSONArray("exhibits").objs().map { IntakeExhibit(it.getInt("id"), it.optString("exhibitLabel"), it.optString("fileName"), null) },
+            statutes = options.optJSONArray("statutes").objs().map { CaselawStatute(it.optString("value"), it.optString("label"), it.optJSONArray("elements").strings()) },
+            topics = options.optJSONArray("topics").options(),
+            postures = options.optJSONArray("postures").options(),
+            levels = options.optJSONArray("levels").options(),
+            circuits = options.optJSONArray("circuits").strings(),
+            footer = optString("footer")
+        )
+    }
+
+    suspend fun caselaw(token: String): CaselawBank = call(authed("/api/mobile/caselaw", token).build()).toCaselaw()
+
+    /** Creates ([id] null; pass supersedesId in [fields] for a correction) or edits a draft. Reviewed entries are locked on the server. */
+    suspend fun saveCaselawEntry(token: String, id: Int?, fields: JSONObject): CaselawBank =
+        call((if (id == null) authed("/api/mobile/caselaw/entries", token).post(fields.body()) else authed("/api/mobile/caselaw/entries/$id", token).put(fields.body())).build()).toCaselaw()
+
+    suspend fun deleteCaselawEntry(token: String, id: Int): CaselawBank = call(authed("/api/mobile/caselaw/entries/$id", token).delete().build()).toCaselaw()
+
+    suspend fun reviewCaselawEntry(token: String, id: Int): CaselawBank =
+        call(authed("/api/mobile/caselaw/entries/$id/review", token).post(JSONObject().body()).build()).toCaselaw()
+
+    suspend fun attachPrecedent(token: String, entryId: Int, quoteIndex: Int, exhibitId: Int, because: String): CaselawBank =
+        call(authed("/api/mobile/caselaw/uses", token).post(JSONObject().put("entryId", entryId).put("quoteIndex", quoteIndex).put("exhibitId", exhibitId).put("because", because).body()).build()).toCaselaw()
+
+    suspend fun deletePrecedentUse(token: String, id: Int): CaselawBank = call(authed("/api/mobile/caselaw/uses/$id", token).delete().build()).toCaselaw()
 
     suspend fun deleteViolation(token: String, id: Int): List<LoggedViolation> =
         call(authed("/api/mobile/fcba/violations/$id", token).delete().build()).toViolations()

@@ -90,6 +90,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         DisputesPanel(vm, state, d)
         return
     }
+    state.caselaw?.let { b ->
+        CaselawPanel(vm, state, b)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -120,8 +124,13 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
                 Text("Credit audit", color = Gold, maxLines = 1)
             }
         }
-        OutlinedButton(onClick = vm::openDisputes, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
-            Text("Dispute Center", color = Gold, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+            OutlinedButton(onClick = vm::openDisputes, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
+                Text("Dispute Center", color = Gold, maxLines = 1)
+            }
+            OutlinedButton(onClick = vm::openCaselaw, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
+                Text("Case-law bank", color = Gold, maxLines = 1)
+            }
         }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
