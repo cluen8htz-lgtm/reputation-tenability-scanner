@@ -74,6 +74,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         ViolationLogPanel(vm, state, rows)
         return
     }
+    state.service?.let { reg ->
+        ProofOfServicePanel(vm, state, reg)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -88,8 +92,13 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
             OutlinedButton(onClick = vm::refreshExhibits) { Text("Refresh") }
             OutlinedButton(onClick = vm::loadExhibitList, enabled = state.exhibits.isNotEmpty()) { Text("List of exhibits") }
         }
-        OutlinedButton(onClick = vm::openViolations, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
-            Text("Violation log", color = Gold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+            OutlinedButton(onClick = vm::openViolations, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
+                Text("Violation log", color = Gold, maxLines = 1)
+            }
+            OutlinedButton(onClick = vm::openService, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
+                Text("Proof of service", color = Gold, maxLines = 1)
+            }
         }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
