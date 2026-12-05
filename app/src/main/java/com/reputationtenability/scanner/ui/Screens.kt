@@ -84,6 +84,7 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
                             Screen.Document -> DocumentScreen(vm, state)
                             Screen.Exhibits -> ExhibitsScreen(vm, state)
                             Screen.Calls -> CallLogScreen(vm, state)
+                            Screen.Workspace -> WorkspaceScreen(vm, state)
                             Screen.Login -> Unit
                         }
                     }

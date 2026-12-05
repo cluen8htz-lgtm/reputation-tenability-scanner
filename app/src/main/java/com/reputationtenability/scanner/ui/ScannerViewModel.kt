@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.reputationtenability.scanner.data.ApiException
 import com.reputationtenability.scanner.data.CallEntry
 import com.reputationtenability.scanner.data.Category
+import com.reputationtenability.scanner.data.Workspace
 import com.reputationtenability.scanner.data.PhoneCall
 import com.reputationtenability.scanner.data.recentPhoneCalls
 import com.reputationtenability.scanner.data.RecorderState
@@ -42,7 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Screen { Login, Scan, Camera, Document, Exhibits, Calls }
+enum class Screen { Login, Scan, Camera, Document, Exhibits, Calls, Workspace }
 
 enum class ScanMode(val label: String, val pageLimit: Int) { SINGLE("Single page", 1), MULTIPLE("Multiple pages", 20) }
 
@@ -110,7 +111,9 @@ data class UiState(
     /** Defendant from the case folder, used to prefill new violations. */
     val caseDefendant: String = "",
     /** Recording currently playing, or null. */
-    val playingId: Int? = null
+    val playingId: Int? = null,
+    /** The ICM workspace document, loaded the first time the Workspace tab opens. */
+    val workspace: Workspace? = null
 )
 
 val DEFAULT_CATEGORIES = listOf(
@@ -155,6 +158,24 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(screen = screen, error = null) }
         if (screen == Screen.Exhibits) refreshExhibits()
         if (screen == Screen.Calls) refreshCalls()
+        if (screen == Screen.Workspace && _state.value.workspace == null) loadWorkspace()
+    }
+
+    fun loadWorkspace() {
+        val token = session.token ?: return logout()
+        launchBusy("Loading the workspace…") {
+            val doc = api.workspace(token)
+            _state.update { it.copy(workspace = doc) }
+        }
+    }
+
+    fun shareWorkspacePdf() {
+        val token = session.token ?: return logout()
+        launchBusy("Downloading the PDF…") {
+            val f = File(File(cache, "exports").apply { mkdirs() }, "ICM-RT-003_Reputation-Tenability-Workspace.pdf")
+            api.workspacePdf(token, f)
+            _state.update { it.copy(share = ShareRequest(listOf(f), "application/pdf", "Workspace PDF")) }
+        }
     }
 
 

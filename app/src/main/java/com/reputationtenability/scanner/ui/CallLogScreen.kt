@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
@@ -91,7 +92,8 @@ fun BottomTabs(current: Screen, go: (Screen) -> Unit, scan: () -> Unit) {
         listOf(
             Triple(Screen.Scan, "Scan", Icons.Default.Add),
             Triple(Screen.Exhibits, "Exhibits", Icons.Default.List),
-            Triple(Screen.Calls, "Call log", Icons.Default.Phone)
+            Triple(Screen.Calls, "Call log", Icons.Default.Phone),
+            Triple(Screen.Workspace, "Workspace", Icons.Default.Info)
         ).forEach { (screen, label, icon) ->
             NavigationBarItem(
                 selected = current == screen || (current == Screen.Document && screen == Screen.Scan),
