@@ -86,6 +86,33 @@ data class RecorderState(
 data class WorkspaceSection(val id: String, val path: String, val group: String, val title: String, val module: String?, val text: String)
 data class Workspace(val build: String, val compiled: String, val pages: Int, val knownGaps: List<String>, val sections: List<WorkspaceSection>)
 
+/** Proof of Service (certified-mail register), GET /api/mobile/service. */
+data class ServiceClock(val label: String, val deadline: String?, val basis: String)
+data class ServiceEntry(
+    val id: Int,
+    val letter: String,
+    val letterType: String,
+    val letterTypeLabel: String,
+    val addressee: String,
+    val trackingNumber: String,
+    val checkDigitOk: Boolean,
+    val mailedDate: String?,
+    val status: String,
+    val statusLabel: String,
+    val statusAt: String?,
+    val served: Boolean,
+    val exceptionFix: String?,
+    val deliveredDate: String?,
+    val clocks: List<ServiceClock>,
+    val letterExhibitId: Int?,
+    val letterExhibit: String?,
+    val deliveryExhibit: String?,
+    val receiptExhibit: String?,
+    val serviceBlock: String,
+    val trackUrl: String
+)
+data class ServiceRegister(val entries: List<ServiceEntry>, val untracked: List<String>, val registerText: String, val registerCsv: String)
+
 class ApiException(message: String, val unauthorized: Boolean = false) : Exception(message)
 
 /** Talks to the Reputation Tenability portal's /api/mobile endpoints. */
@@ -241,6 +268,60 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         } catch (e: IOException) {
             throw ApiException("No connection to the portal. Check your internet and try again.")
         }
+    }
+
+    private fun JSONObject.toRegister(): ServiceRegister {
+        val arr = optJSONArray("entries")
+        val un = optJSONArray("untracked")
+        return ServiceRegister(
+            entries = (0 until (arr?.length() ?: 0)).map { i ->
+                val o = arr!!.getJSONObject(i)
+                val clocks = o.optJSONArray("clocks")
+                ServiceEntry(
+                    id = o.getInt("id"), letter = o.optString("letter"), letterType = o.optString("letterType"), letterTypeLabel = o.optString("letterTypeLabel"),
+                    addressee = o.optString("addressee"), trackingNumber = o.optString("trackingNumber"), checkDigitOk = o.optBoolean("checkDigitOk", true),
+                    mailedDate = o.str("mailedDate"), status = o.optString("status"), statusLabel = o.optString("statusLabel"), statusAt = o.str("statusAt"),
+                    served = o.optBoolean("served"), exceptionFix = o.str("exceptionFix"), deliveredDate = o.str("deliveredDate"),
+                    clocks = (0 until (clocks?.length() ?: 0)).map { j -> clocks!!.getJSONObject(j).let { c -> ServiceClock(c.optString("label"), c.str("deadline"), c.optString("basis")) } },
+                    letterExhibitId = if (o.isNull("letterExhibitId")) null else o.optInt("letterExhibitId"),
+                    letterExhibit = o.str("letterExhibit"), deliveryExhibit = o.str("deliveryExhibit"), receiptExhibit = o.str("receiptExhibit"),
+                    serviceBlock = o.optString("serviceBlock"), trackUrl = o.optString("trackUrl")
+                )
+            },
+            untracked = (0 until (un?.length() ?: 0)).map { i -> un!!.getJSONObject(i).let { "${it.optString("label")} · ${it.optString("fileName")}" } },
+            registerText = optString("registerText"),
+            registerCsv = optString("registerCsv")
+        )
+    }
+
+    suspend fun service(token: String): ServiceRegister = call(authed("/api/mobile/service", token).build()).toRegister()
+
+    /** Returns the check-digit warning (if any) and the updated register. */
+    suspend fun addService(
+        token: String, letter: String, letterType: String, addressee: String, trackingNumber: String, mailedDate: String?, returnReceipt: Boolean, letterExhibitId: Int?
+    ): Pair<String?, ServiceRegister> {
+        val body = JSONObject().put("letter", letter).put("letterType", letterType).put("addressee", addressee).put("trackingNumber", trackingNumber)
+            .put("addons", org.json.JSONArray(if (returnReceipt) listOf("return_receipt") else emptyList<String>()))
+        if (mailedDate != null) body.put("mailedDate", mailedDate)
+        if (letterExhibitId != null) body.put("letterExhibitId", letterExhibitId)
+        val json = call(authed("/api/mobile/service", token).post(body.body()).build())
+        return json.str("warning") to json.toRegister()
+    }
+
+    suspend fun updateService(token: String, id: Int, patch: JSONObject): ServiceRegister =
+        call(authed("/api/mobile/service/$id", token).patch(patch.body()).build()).toRegister()
+
+    suspend fun deleteService(token: String, id: Int): ServiceRegister =
+        call(authed("/api/mobile/service/$id", token).delete().build()).toRegister()
+
+    /** Files the delivery confirmation ("delivery") or signed return receipt ("receipt"). Returns the message and the register. */
+    suspend fun attachProof(token: String, id: Int, kind: String, file: File, mime: String, fileName: String): Pair<String, ServiceRegister> {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName, file.asRequestBody(mime.toMediaType()))
+            .addFormDataPart("kind", kind)
+            .build()
+        val json = call(authed("/api/mobile/service/$id/proof", token).post(body).build())
+        return json.optString("message") to json.toRegister()
     }
 
     suspend fun deleteViolation(token: String, id: Int): List<LoggedViolation> =

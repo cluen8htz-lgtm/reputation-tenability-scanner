@@ -331,9 +331,17 @@ fun DocumentScreen(vm: ScannerViewModel, state: UiState) {
                 onClick = { if (state.preset == Preset.CONVERT) addImport(true) else vm.openCamera(true) },
                 enabled = !state.busy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)
             ) { Text("+ Add pages") }
-            Button(onClick = { sheet = Sheet.PORTAL }, enabled = !state.busy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                Text("File to portal", fontWeight = FontWeight.Bold)
+            val proof = state.proofTarget
+            Button(onClick = { if (proof != null) vm.uploadScan() else sheet = Sheet.PORTAL }, enabled = !state.busy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                Text(if (proof == null) "File to portal" else if (proof.kind == "receipt") "File green card" else "File confirmation", fontWeight = FontWeight.Bold, maxLines = 1)
             }
+        }
+        state.proofTarget?.let { p ->
+            Text(
+                "Proof of service for \"${p.letter}\": this scan files as the letter's ${if (p.kind == "receipt") "sub-exhibit (signed return receipt)" else "addendum (delivery confirmation)"}.",
+                color = Gold, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
         Spacer(Modifier.height(6.dp))
 

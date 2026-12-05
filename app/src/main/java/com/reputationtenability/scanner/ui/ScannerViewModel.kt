@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.reputationtenability.scanner.data.ApiException
 import com.reputationtenability.scanner.data.CallEntry
 import com.reputationtenability.scanner.data.Category
+import com.reputationtenability.scanner.data.ServiceRegister
 import com.reputationtenability.scanner.data.Workspace
 import com.reputationtenability.scanner.data.PhoneCall
 import com.reputationtenability.scanner.data.recentPhoneCalls
@@ -68,6 +69,9 @@ data class DocPage(val uri: Uri, val filter: PageFilter = PageFilter.ORIGINAL, v
     val ocrKey: String get() = "$uri#$rotation#${quad?.joinToString(",") { "%.3f".format(java.util.Locale.US, it) } ?: "full"}"
 }
 
+/** A scan to be filed as proof for a register row instead of as a new exhibit. */
+data class ProofTarget(val entryId: Int, val kind: String, val letter: String)
+
 data class ShareRequest(val files: List<File>, val mime: String, val title: String)
 data class PrintRequest(val pdf: File, val title: String, val pages: Int)
 
@@ -113,7 +117,11 @@ data class UiState(
     /** Recording currently playing, or null. */
     val playingId: Int? = null,
     /** The ICM workspace document, loaded the first time the Workspace tab opens. */
-    val workspace: Workspace? = null
+    val workspace: Workspace? = null,
+    /** Proof of Service register; null while the panel is closed. */
+    val service: ServiceRegister? = null,
+    /** Set while scanning a delivery confirmation or green card for a register row. */
+    val proofTarget: ProofTarget? = null
 )
 
 val DEFAULT_CATEGORIES = listOf(
@@ -155,7 +163,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun showError(message: String) = _state.update { it.copy(error = message) }
 
     fun go(screen: Screen) {
-        _state.update { it.copy(screen = screen, error = null) }
+        _state.update { it.copy(screen = screen, error = null, proofTarget = if (screen == Screen.Camera || screen == Screen.Document) it.proofTarget else null) }
         if (screen == Screen.Exhibits) refreshExhibits()
         if (screen == Screen.Calls) refreshCalls()
         if (screen == Screen.Workspace && _state.value.workspace == null) loadWorkspace()
@@ -683,7 +691,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy("Loading violation log…") {
             val list = api.violations(token)
             val case = runCatching { api.listOfExhibits(token) }.getOrNull()
-            _state.update { it.copy(violations = list, exhibitList = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
+            _state.update { it.copy(violations = list, exhibitList = null, service = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
         }
     }
 
@@ -710,6 +718,84 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ── Proof of Service (certified-mail register) ───────────────────────
+    fun openService() {
+        val token = session.token ?: return logout()
+        launchBusy("Loading proof of service…") {
+            val reg = api.service(token)
+            _state.update { it.copy(service = reg, violations = null, exhibitList = null) }
+        }
+    }
+
+    fun closeService() = _state.update { it.copy(service = null) }
+
+    fun addService(letter: String, letterType: String, addressee: String, tracking: String, mailedDate: String?, returnReceipt: Boolean, letterExhibitId: Int?, onDone: () -> Unit) {
+        val token = session.token ?: return logout()
+        if (letter.isBlank() || addressee.isBlank()) return showError("Fill in the letter and the addressee.")
+        if (tracking.filter { it.isDigit() }.length !in 20..22) return showError("A certified-mail number has 20 to 22 digits.")
+        launchBusy("Adding to the register…") {
+            val (warning, reg) = api.addService(token, letter.trim(), letterType, addressee.trim(), tracking, mailedDate, returnReceipt, letterExhibitId)
+            _state.update { it.copy(service = reg, notice = warning ?: "Added. Copy the service block onto the letter before you mail it.") }
+            onDone()
+        }
+    }
+
+    private fun patchService(id: Int, patch: org.json.JSONObject, label: String = "Saving…") {
+        val token = session.token ?: return logout()
+        launchBusy(label) {
+            val reg = api.updateService(token, id, patch)
+            _state.update { it.copy(service = reg) }
+        }
+    }
+
+    fun setServiceStatus(id: Int, status: String) {
+        val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+        patchService(id, org.json.JSONObject().put("status", status).put("statusAt", now))
+    }
+
+    fun linkServiceExhibit(id: Int, exhibitId: Int) = patchService(id, org.json.JSONObject().put("letterExhibitId", exhibitId))
+
+    fun deleteService(id: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Removing…") {
+            val reg = api.deleteService(token, id)
+            _state.update { it.copy(service = reg) }
+        }
+    }
+
+    /** Scan the delivery confirmation or green card; "File" then attaches it to this register row. */
+    fun scanProof(entryId: Int, kind: String, letter: String) {
+        _state.update { it.copy(proofTarget = ProofTarget(entryId, kind, letter)) }
+        startScan(ScanMode.MULTIPLE)
+    }
+
+    /** Attach a PDF or photo picked from the phone. */
+    fun attachProofFile(entryId: Int, kind: String, file: File, mime: String, fileName: String) {
+        val token = session.token ?: return logout()
+        launchBusy("Filing…") {
+            try {
+                val (message, reg) = api.attachProof(token, entryId, kind, file, mime, fileName)
+                _state.update { it.copy(service = reg, notice = message) }
+                refreshExhibitsQuietly(token)
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    private suspend fun refreshExhibitsQuietly(token: String) {
+        runCatching { api.exhibits(token) }.onSuccess { list -> _state.update { it.copy(exhibits = list) } }
+    }
+
+    fun shareRegister(csv: Boolean) {
+        val reg = _state.value.service ?: return
+        launchBusy("Preparing…") {
+            val f = File(File(cache, "exports").apply { mkdirs() }, if (csv) "Service_of_Process_Register.csv" else "Service_of_Process_Register.txt")
+            f.writeText(if (csv) reg.registerCsv else reg.registerText)
+            _state.update { it.copy(share = ShareRequest(listOf(f), if (csv) "text/csv" else "text/plain", "Service-of-Process Register")) }
+        }
+    }
+
     fun shareExhibitList() {
         val text = _state.value.exhibitList?.text ?: return
         launchBusy("Preparing…") {
@@ -729,6 +815,19 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
             val out = File(cache, fileName)
             withContext(Dispatchers.IO) { buildPdf(s.pages, out) }
             _state.update { it.copy(busyLabel = "Uploading to your portal…") }
+            val target = s.proofTarget
+            if (target != null) {
+                try {
+                    val (message, reg) = api.attachProof(token, target.entryId, target.kind, out, "application/pdf", fileName)
+                    _state.update {
+                        it.copy(service = reg, notice = message, proofTarget = null, pages = emptyList(), pageIndex = 0, ocr = emptyMap(), screen = Screen.Exhibits)
+                    }
+                    refreshExhibitsQuietly(token)
+                } finally {
+                    out.delete()
+                }
+                return@launchBusy
+            }
             try {
                 val filed = api.uploadExhibit(token, out, fileName, s.category, s.cycle, s.isFirstStatement)
                 _state.update {
