@@ -20,6 +20,8 @@ import com.reputationtenability.scanner.data.Audit
 import com.reputationtenability.scanner.data.Intake
 import com.reputationtenability.scanner.data.CaselawBank
 import com.reputationtenability.scanner.data.Operator
+import com.reputationtenability.scanner.data.OutDraft
+import com.reputationtenability.scanner.data.OutputContract
 import com.reputationtenability.scanner.data.DisputeCenter
 import com.reputationtenability.scanner.data.AuditIdentity
 import com.reputationtenability.scanner.data.Workspace
@@ -137,7 +139,9 @@ data class UiState(
     /** Case-law bank; null while the panel is closed. */
     val caselaw: CaselawBank? = null,
     /** The Operator; null while the panel is closed. */
-    val operator: Operator? = null
+    val operator: Operator? = null,
+    /** Output contract (Section 13 + THE CHIEF); null while the panel is closed. */
+    val output: OutputContract? = null
 )
 
 val DEFAULT_CATEGORIES = listOf(
@@ -707,7 +711,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy("Loading violation log…") {
             val list = api.violations(token)
             val case = runCatching { api.listOfExhibits(token) }.getOrNull()
-            _state.update { it.copy(violations = list, exhibitList = null, service = null, audit = null, intake = null, disputes = null, caselaw = null, operator = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
+            _state.update { it.copy(violations = list, exhibitList = null, service = null, audit = null, intake = null, disputes = null, caselaw = null, operator = null, output = null, caseDefendant = case?.defendant ?: it.caseDefendant) }
         }
     }
 
@@ -739,7 +743,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading proof of service…") {
             val reg = api.service(token)
-            _state.update { it.copy(service = reg, violations = null, exhibitList = null, audit = null, intake = null, disputes = null, caselaw = null, operator = null) }
+            _state.update { it.copy(service = reg, violations = null, exhibitList = null, audit = null, intake = null, disputes = null, caselaw = null, operator = null, output = null) }
         }
     }
 
@@ -747,7 +751,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading the Dispute Center…") {
             val d = api.disputes(token)
-            _state.update { it.copy(disputes = d, caselaw = null, operator = null, intake = null, audit = null, service = null, violations = null, exhibitList = null) }
+            _state.update { it.copy(disputes = d, caselaw = null, operator = null, output = null, intake = null, audit = null, service = null, violations = null, exhibitList = null) }
         }
     }
 
@@ -757,7 +761,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading the case-law bank…") {
             val b = api.caselaw(token)
-            _state.update { it.copy(caselaw = b, operator = null, disputes = null, intake = null, audit = null, service = null, violations = null, exhibitList = null) }
+            _state.update { it.copy(caselaw = b, operator = null, output = null, disputes = null, intake = null, audit = null, service = null, violations = null, exhibitList = null) }
         }
     }
 
@@ -767,11 +771,11 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("The Operator is reading your file…") {
             val o = api.operator(token)
-            _state.update { it.copy(operator = o, caselaw = null, disputes = null, intake = null, audit = null, service = null, violations = null, exhibitList = null) }
+            _state.update { it.copy(operator = o, output = null, caselaw = null, disputes = null, intake = null, audit = null, service = null, violations = null, exhibitList = null) }
         }
     }
 
-    fun closeOperator() = _state.update { it.copy(operator = null) }
+    fun closeOperator() = _state.update { it.copy(operator = null, output = null) }
 
     private fun operatorCall(label: String, notice: String?, onDone: () -> Unit = {}, work: suspend (String) -> Operator) {
         val token = session.token ?: return logout()
@@ -788,6 +792,36 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         if (basis.trim().length < 25) return showError("Write the specific factual basis — at least a full sentence.")
         operatorCall("Logging the violation…", "Violation row logged with its own deadline.", onDone) { api.operatorViolation(it, exhibitId, basis.trim()) }
     }
+
+    fun openOutput() {
+        val token = session.token ?: return logout()
+        launchBusy("THE CHIEF is checking your documents…") {
+            val o = api.output(token)
+            _state.update { it.copy(output = o, operator = null, caselaw = null, disputes = null, intake = null, audit = null, service = null, violations = null, exhibitList = null) }
+        }
+    }
+
+    fun closeOutput() = _state.update { it.copy(output = null) }
+
+    private fun outputCall(label: String, notice: String?, onDone: () -> Unit = {}, work: suspend (String) -> OutputContract) {
+        val token = session.token ?: return logout()
+        launchBusy(label) {
+            val o = work(token)
+            _state.update { it.copy(output = o, notice = notice ?: it.notice) }
+            onDone()
+        }
+    }
+
+    fun saveOutput(id: Int?, d: OutDraft, onDone: () -> Unit) {
+        if (d.title.isBlank()) return showError("Give the document a title.")
+        outputCall("Saving…", "Saved. THE CHIEF re-checked it.", onDone) { api.saveOutput(it, id, d.copy(title = d.title.trim())) }
+    }
+
+    fun deleteOutput(id: Int) = outputCall("Deleting…", "Document deleted.") { api.deleteOutput(it, id) }
+
+    fun importOutputLetter(roundId: Int) = outputCall("Bringing the letter in…", "Letter brought in. Finish its gates.") { api.importOutput(it, roundId) }
+
+    fun shipOutput(id: Int) = outputCall("Shipping…", "Shipped. The text is frozen with its Section 13 block.") { api.shipOutput(it, id) }
 
     /** Rule 8: export the JSON backup and hand it to the share sheet (save to Drive, email it to yourself…). */
     fun exportOperatorBackup() {
@@ -849,7 +883,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading the case intake…") {
             val i = api.intake(token)
-            _state.update { it.copy(intake = i, audit = null, service = null, violations = null, exhibitList = null, disputes = null, caselaw = null, operator = null) }
+            _state.update { it.copy(intake = i, audit = null, service = null, violations = null, exhibitList = null, disputes = null, caselaw = null, operator = null, output = null) }
         }
     }
 
@@ -887,7 +921,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading the audit…") {
             val a = api.audit(token)
-            _state.update { it.copy(audit = a, service = null, violations = null, exhibitList = null, intake = null, disputes = null, caselaw = null, operator = null) }
+            _state.update { it.copy(audit = a, service = null, violations = null, exhibitList = null, intake = null, disputes = null, caselaw = null, operator = null, output = null) }
         }
     }
 
