@@ -100,6 +100,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         OperatorPanel(vm, state, o)
         return
     }
+    state.output?.let { o ->
+        OutputPanel(vm, state, o)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -142,6 +146,9 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
             onClick = vm::openOperator, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
         ) { Text("The Operator: check my file", maxLines = 1) }
+        OutlinedButton(onClick = vm::openOutput, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
+            Text("Output contract: ready to ship?", color = Gold, maxLines = 1)
+        }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
             Text("No exhibits yet. Scan your first statement.", color = Muted)

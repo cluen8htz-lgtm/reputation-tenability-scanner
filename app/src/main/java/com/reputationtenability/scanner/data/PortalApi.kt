@@ -117,6 +117,24 @@ data class Operator(
 )
 data class OperatorBackup(val fileName: String, val json: String)
 
+/** Output contract (Section 13) and THE CHIEF's ship gate. Rule-based. */
+data class OutGate(val key: String, val title: String, val ok: Boolean, val detail: String)
+data class OutDoc(
+    val id: Int, val title: String, val kind: String, val kindLabel: String, val body: String, val exhibitId: Int?, val violationIds: List<Int>, val precedentIds: List<Int>,
+    val nextStep: String?, val nextDate: String?, val clockBasis: String?, val risk: String?, val status: String, val ready: Boolean, val shipped: Boolean,
+    val gates: List<OutGate>, val text: String
+)
+data class OutPick(val id: Int, val label: String, val note: String?)
+data class OutImport(val roundId: Int, val title: String, val deadline: String?, val basis: String, val approved: Boolean, val imported: Boolean)
+data class OutputContract(
+    val deliverables: List<OutDoc>, val state: String?, val exhibits: List<OutPick>, val violations: List<OutPick>, val precedents: List<OutPick>,
+    val importable: List<OutImport>, val kinds: List<FieldOption>, val footer: String
+)
+data class OutDraft(
+    val title: String, val kind: String, val body: String, val exhibitId: Int?, val violationIds: List<Int>, val precedentIds: List<Int>,
+    val nextStep: String, val nextDate: String, val clockBasis: String, val risk: String, val truthAttested: Boolean
+)
+
 /** Case-law bank (Stage 09): 8-part entries, append-only once reviewed, retrieval, PRECEDENT ATTACHED blocks. */
 data class CaselawQuote(val text: String, val pinpoint: String, val topic: String?)
 data class CaselawEntry(
@@ -655,6 +673,49 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         val o = call(authed("/api/mobile/operator/backup", token).post(JSONObject().body()).build())
         return OperatorBackup(o.optString("fileName"), o.optString("json"))
     }
+
+    private fun org.json.JSONArray?.ints(): List<Int> = (0 until (this?.length() ?: 0)).map { this!!.optInt(it) }
+
+    private fun JSONObject.toOutput(): OutputContract = OutputContract(
+        deliverables = optJSONArray("deliverables").objs().map { d ->
+            OutDoc(
+                id = d.getInt("id"), title = d.optString("title"), kind = d.optString("kind"), kindLabel = d.optString("kindLabel"), body = d.optString("body"),
+                exhibitId = d.intOrNull("exhibitId"), violationIds = d.optJSONArray("violationIds").ints(), precedentIds = d.optJSONArray("precedentIds").ints(),
+                nextStep = d.str("nextStep"), nextDate = d.str("nextDate"), clockBasis = d.str("clockBasis"), risk = d.str("risk"), status = d.optString("status"),
+                ready = d.optBoolean("ready"), shipped = d.str("shippedAt") != null,
+                gates = d.optJSONArray("gates").objs().map { OutGate(it.optString("key"), it.optString("title"), it.optBoolean("ok"), it.optString("detail")) },
+                text = d.optString("text")
+            )
+        },
+        state = str("state"),
+        exhibits = optJSONArray("exhibits").objs().map { OutPick(it.getInt("id"), it.optString("label"), null) },
+        violations = optJSONArray("violations").objs().map { OutPick(it.getInt("id"), it.optString("label"), if (it.str("solDeadline") == null) "no deadline" else null) },
+        precedents = optJSONArray("precedents").objs().map { OutPick(it.getInt("id"), it.optString("label"), it.optJSONArray("problems").strings().firstOrNull()) },
+        importable = optJSONArray("importable").objs().map {
+            OutImport(it.getInt("roundId"), it.optString("title"), it.str("deadline"), it.optString("basis"), it.optBoolean("approved"), it.optBoolean("imported"))
+        },
+        kinds = optJSONArray("kinds").options(),
+        footer = optString("footer")
+    )
+
+    private fun OutDraft.json() = JSONObject()
+        .put("title", title).put("kind", kind).put("body", body).put("exhibitId", exhibitId ?: JSONObject.NULL)
+        .put("violationIds", org.json.JSONArray(violationIds)).put("precedentIds", org.json.JSONArray(precedentIds))
+        .put("nextStep", nextStep.ifBlank { null } ?: JSONObject.NULL).put("nextDate", nextDate.ifBlank { null } ?: JSONObject.NULL)
+        .put("clockBasis", clockBasis.ifBlank { null } ?: JSONObject.NULL).put("risk", risk.ifBlank { null } ?: JSONObject.NULL).put("truthAttested", truthAttested)
+
+    suspend fun output(token: String): OutputContract = call(authed("/api/mobile/output", token).build()).toOutput()
+
+    suspend fun saveOutput(token: String, id: Int?, d: OutDraft): OutputContract =
+        call((if (id == null) authed("/api/mobile/output", token).post(d.json().body()) else authed("/api/mobile/output/$id", token).put(d.json().body())).build()).toOutput()
+
+    suspend fun deleteOutput(token: String, id: Int): OutputContract = call(authed("/api/mobile/output/$id", token).delete().build()).toOutput()
+
+    suspend fun importOutput(token: String, roundId: Int): OutputContract =
+        call(authed("/api/mobile/output/import", token).post(JSONObject().put("roundId", roundId).body()).build()).toOutput()
+
+    /** THE CHIEF: ships only when every gate passes; the server freezes the text. */
+    suspend fun shipOutput(token: String, id: Int): OutputContract = call(authed("/api/mobile/output/$id/ship", token).post(JSONObject().body()).build()).toOutput()
 
     suspend fun caselaw(token: String): CaselawBank = call(authed("/api/mobile/caselaw", token).build()).toCaselaw()
 
