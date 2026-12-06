@@ -3,10 +3,17 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Merges to main only build the APK. Publishing a release is manual: Actions → Android build → Run workflow
+  # on main with "publish" ticked (or: gh workflow run android.yml --ref main -f publish=true).
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish this build as the latest GitHub Release"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write  # publish the APK as a GitHub Release on main
+  contents: write  # publish the APK as a GitHub Release when run manually with publish=true
 
 jobs:
   build:
@@ -59,11 +66,10 @@ jobs:
           name: rt-scanner-apk
           path: RT-Scanner.apk
           if-no-files-found: error
-      # Every build of main becomes the "latest" release, so this link always
-      # downloads the newest app:
+      # Only a manual run on main with publish=true becomes the "latest" release; this link always downloads it:
       # https://github.com/cluen8htz-lgtm/reputation-tenability-scanner/releases/latest/download/RT-Scanner.apk
       - name: Publish release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
