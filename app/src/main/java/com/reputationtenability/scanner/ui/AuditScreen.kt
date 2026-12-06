@@ -246,8 +246,8 @@ private fun EscalationCard() {
             OutlinedTextField(mailed, { mailed = it.take(10) }, label = { Text("Date mailed (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             listOf(
                 0 to "Letters mailed by certified mail; log each in Proof of service.",
-                30 to "No response, or \"verified\" without the (a)(7) notice: file a CFPB complaint.",
-                31 to "Days 31–45: follow-up dispute citing the first dispute and the notice failure.",
+                30 to "No response, or \"verified\" without the records asked for: file a CFPB complaint.",
+                31 to "Days 31–45: follow-up dispute citing the first dispute and the records not produced.",
                 45 to "After day 45: consider state-law claims and a referral to counsel; keep everything under a litigation hold."
             ).forEach { (d, what) ->
                 Text("Day $d · ${plusDays(mailed.trim(), d) ?: "[date]"}  $what", fontSize = 12.sp)
@@ -262,7 +262,7 @@ private fun LetterCard(title: String, to: String, kind: String, text: String, vm
     var open by remember { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), color = Card) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (kind == "notice_demand") "§ 1681s-2(a)(7) notice demand" else "Bureau dispute", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (kind == "notice_demand") "Furnisher dispute and records demand" else "Bureau dispute", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(title, fontWeight = FontWeight.SemiBold)
             Text("To: $to", color = Muted, fontSize = 12.sp, maxLines = 2)
             if (open) Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().background(Line, RoundedCornerShape(8.dp)).padding(8.dp))
