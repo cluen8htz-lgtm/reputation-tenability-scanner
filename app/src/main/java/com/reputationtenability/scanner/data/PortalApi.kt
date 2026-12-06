@@ -135,6 +135,24 @@ data class OutDraft(
     val nextStep: String, val nextDate: String, val clockBasis: String, val risk: String, val truthAttested: Boolean
 )
 
+/** Template revision (Stage 08): six locks, accept/reject each change, logged review gate. Rule-based. */
+data class TplChange(val id: String, val lock: String, val lockLabel: String, val before: String, val after: String, val note: String, val accepted: Boolean)
+data class TplClock(val label: String, val date: String, val basis: String)
+data class TplSelections(
+    val exhibitIds: List<Int>, val priorExhibitIds: List<Int>, val filedAsId: Int?, val disputeId: Int?, val violationIds: List<Int>, val startDate: String?
+)
+data class TplRevision(
+    val id: Int, val title: String, val kind: String, val kindLabel: String, val original: String, val selections: TplSelections,
+    val changes: List<TplChange>, val need: List<String>, val warnings: List<String>, val clocks: List<TplClock>, val text: String,
+    val approved: Boolean, val sent: Boolean, val status: String, val log: List<Pair<String, String>>
+)
+data class TplKind(val value: String, val label: String, val prior: String)
+data class Templates(
+    val revisions: List<TplRevision>, val state: String?, val exhibits: List<OutPick>, val violations: List<OutPick>, val disputes: List<OutPick>,
+    val kinds: List<TplKind>, val footer: String
+)
+data class TplDraft(val title: String, val kind: String, val original: String, val selections: TplSelections)
+
 /** Case-law bank (Stage 09): 8-part entries, append-only once reviewed, retrieval, PRECEDENT ATTACHED blocks. */
 data class CaselawQuote(val text: String, val pinpoint: String, val topic: String?)
 data class CaselawEntry(
@@ -716,6 +734,56 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
 
     /** THE CHIEF: ships only when every gate passes; the server freezes the text. */
     suspend fun shipOutput(token: String, id: Int): OutputContract = call(authed("/api/mobile/output/$id/ship", token).post(JSONObject().body()).build()).toOutput()
+
+    private fun JSONObject.toTemplates(): Templates = Templates(
+        revisions = optJSONArray("revisions").objs().map { r ->
+            val sel = r.optJSONObject("selections") ?: JSONObject()
+            TplRevision(
+                id = r.getInt("id"), title = r.optString("title"), kind = r.optString("kind"), kindLabel = r.optString("kindLabel"), original = r.optString("original"),
+                selections = TplSelections(
+                    sel.optJSONArray("exhibitIds").ints(), sel.optJSONArray("priorExhibitIds").ints(), sel.intOrNull("filedAsId"), sel.intOrNull("disputeId"),
+                    sel.optJSONArray("violationIds").ints(), sel.str("startDate")
+                ),
+                changes = r.optJSONArray("changes").objs().map {
+                    TplChange(it.optString("id"), it.optString("lock"), it.optString("lockLabel"), it.optString("before"), it.optString("after"), it.optString("note"), it.optBoolean("accepted"))
+                },
+                need = r.optJSONArray("need").strings(), warnings = r.optJSONArray("warnings").strings(),
+                clocks = r.optJSONArray("clocks").objs().map { TplClock(it.optString("label"), it.optString("date"), it.optString("basis")) },
+                text = r.optString("text"), approved = r.str("approvedAt") != null, sent = r.intOrNull("outputId") != null, status = r.optString("status"),
+                log = r.optJSONArray("log").objs().map { it.optString("at") to it.optString("action") }
+            )
+        },
+        state = str("state"),
+        exhibits = optJSONArray("exhibits").objs().map { OutPick(it.getInt("id"), it.optString("label"), null) },
+        violations = optJSONArray("violations").objs().map { OutPick(it.getInt("id"), it.optString("label"), null) },
+        disputes = optJSONArray("disputes").objs().map { OutPick(it.getInt("id"), it.optString("label"), null) },
+        kinds = optJSONArray("kinds").objs().map { TplKind(it.optString("value"), it.optString("label"), it.optString("prior")) },
+        footer = optString("footer")
+    )
+
+    private fun TplDraft.json() = JSONObject().put("title", title).put("kind", kind).put("original", original).put(
+        "selections", JSONObject()
+            .put("exhibitIds", org.json.JSONArray(selections.exhibitIds)).put("priorExhibitIds", org.json.JSONArray(selections.priorExhibitIds))
+            .put("filedAsId", selections.filedAsId ?: JSONObject.NULL).put("disputeId", selections.disputeId ?: JSONObject.NULL)
+            .put("violationIds", org.json.JSONArray(selections.violationIds)).put("startDate", selections.startDate?.ifBlank { null } ?: JSONObject.NULL)
+    )
+
+    suspend fun templates(token: String): Templates = call(authed("/api/mobile/templates", token).build()).toTemplates()
+
+    suspend fun saveTemplate(token: String, id: Int?, d: TplDraft): Templates =
+        call((if (id == null) authed("/api/mobile/templates", token).post(d.json().body()) else authed("/api/mobile/templates/$id", token).put(d.json().body())).build()).toTemplates()
+
+    suspend fun deleteTemplate(token: String, id: Int): Templates = call(authed("/api/mobile/templates/$id", token).delete().build()).toTemplates()
+
+    /** Accept or reject one change; the server logs the decision. */
+    suspend fun decideTemplateChange(token: String, id: Int, changeId: String, accept: Boolean): Templates =
+        call(authed("/api/mobile/templates/$id/changes", token).post(JSONObject().put("changeId", changeId).put("accept", accept).body()).build()).toTemplates()
+
+    suspend fun approveTemplate(token: String, id: Int): Templates = call(authed("/api/mobile/templates/$id/approve", token).post(JSONObject().body()).build()).toTemplates()
+
+    suspend fun templateToOutput(token: String, id: Int): Templates = call(authed("/api/mobile/templates/$id/output", token).post(JSONObject().body()).build()).toTemplates()
+
+    suspend fun reviseTemplateAgain(token: String, id: Int): Templates = call(authed("/api/mobile/templates/$id/again", token).post(JSONObject().body()).build()).toTemplates()
 
     suspend fun caselaw(token: String): CaselawBank = call(authed("/api/mobile/caselaw", token).build()).toCaselaw()
 

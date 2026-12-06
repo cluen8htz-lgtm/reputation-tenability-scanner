@@ -100,6 +100,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         OperatorPanel(vm, state, o)
         return
     }
+    state.templates?.let { t ->
+        TemplatePanel(vm, state, t)
+        return
+    }
     state.output?.let { o ->
         OutputPanel(vm, state, o)
         return
@@ -148,6 +152,9 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         ) { Text("The Operator: check my file", maxLines = 1) }
         OutlinedButton(onClick = vm::openOutput, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
             Text("Output contract: ready to ship?", color = Gold, maxLines = 1)
+        }
+        OutlinedButton(onClick = vm::openTemplates, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
+            Text("Template revision: lock my template", color = Gold, maxLines = 1)
         }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
