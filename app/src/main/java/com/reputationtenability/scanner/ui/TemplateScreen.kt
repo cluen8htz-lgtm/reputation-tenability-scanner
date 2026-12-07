@@ -117,7 +117,7 @@ private fun TplCard(r: TplRevision, vm: ScannerViewModel, onEdit: () -> Unit) {
                         Text(c.before, color = Bad, fontSize = 11.sp, textDecoration = TextDecoration.LineThrough)
                         Text(c.after, color = if (c.accepted) Good else Muted, fontSize = 11.sp, textDecoration = if (c.accepted) null else TextDecoration.LineThrough)
                         if (!r.approved) OutlinedButton(onClick = { vm.decideTemplateChange(r.id, c.id, !c.accepted) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (c.accepted) "Reject — keep original" else "Accept", maxLines = 1, fontSize = 12.sp)
+                            Text(if (c.accepted) "Reject (keep original)" else "Accept", maxLines = 1, fontSize = 12.sp)
                         }
                     }
                 }
@@ -165,7 +165,7 @@ private fun TplEditor(t: Templates, d: TplDraft, onChange: (TplDraft) -> Unit, o
         TplPickOne(t.disputes, s.disputeId, "None") { sel(s.copy(disputeId = it)) }
         Text("This document will be filed as", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         TplPickOne(t.exhibits, s.filedAsId, "Not filed yet") { sel(s.copy(filedAsId = it)) }
-        Text("Prior-stage evidence (Doctrine 9)${prior?.let { " — the $it" } ?: ""}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text("Prior-stage evidence (Doctrine 9)${prior?.let { ": the $it" } ?: ""}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         if (t.exhibits.isEmpty()) Text("No exhibits filed yet.", color = Muted, fontSize = 12.sp)
         t.exhibits.forEach { e -> TplCheck(e.label, e.id in s.priorExhibitIds) { sel(s.copy(priorExhibitIds = if (e.id in s.priorExhibitIds) s.priorExhibitIds - e.id else s.priorExhibitIds + e.id)) } }
         Text("Exhibits the template refers to, in order (Exhibit 1 → first picked)", fontSize = 12.sp, fontWeight = FontWeight.Medium)

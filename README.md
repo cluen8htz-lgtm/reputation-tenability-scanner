@@ -1,4 +1,4 @@
-# RT Scanner — Reputation Tenability Android app
+# RT Scanner: Reputation Tenability Android app
 
 Scan credit-card statements and related documents with the phone camera and file them straight into the client's **billing-error (FCBA) exhibit file** in the Reputation Tenability portal. Each upload becomes the next labeled exhibit (Exhibit A, B, C…) and appears immediately on the website's Billing error page.
 
