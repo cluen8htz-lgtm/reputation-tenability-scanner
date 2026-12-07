@@ -95,13 +95,10 @@ private fun copyPicked(context: Context, uri: Uri): Triple<File, String, String>
     Triple(out, mime, name)
 }.getOrNull()
 
-/** Proof of Service: the certified-mail register (workspace Stage 10). Drawn in the main window. */
+/** Picks a PDF or photo from the phone and files it as an entry's delivery proof ("delivery") or green card ("receipt"). */
 @Composable
-fun ProofOfServicePanel(vm: ScannerViewModel, state: UiState, reg: ServiceRegister) {
-    BackHandler { vm.closeService() }
+internal fun rememberProofPicker(vm: ScannerViewModel): (Int, String) -> Unit {
     val context = LocalContext.current
-    var adding by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<ServiceEntry?>(null) }
     var pickFor by remember { mutableStateOf<Pair<Int, String>?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = pickFor
@@ -111,6 +108,17 @@ fun ProofOfServicePanel(vm: ScannerViewModel, state: UiState, reg: ServiceRegist
             if (picked == null) vm.showError("Couldn't read that file.") else vm.attachProofFile(target.first, target.second, picked.first, picked.second, picked.third)
         }
     }
+    return { id, kind -> pickFor = id to kind; picker.launch(arrayOf("application/pdf", "image/*")) }
+}
+
+/** Proof of Service: the certified-mail register (workspace Stage 10). Drawn in the main window. */
+@Composable
+fun ProofOfServicePanel(vm: ScannerViewModel, state: UiState, reg: ServiceRegister) {
+    BackHandler { vm.closeService() }
+    val context = LocalContext.current
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<ServiceEntry?>(null) }
+    val pickProof = rememberProofPicker(vm)
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -134,7 +142,7 @@ fun ProofOfServicePanel(vm: ScannerViewModel, state: UiState, reg: ServiceRegist
             }
             if (reg.entries.isEmpty()) item { Text("No certified letters yet. Log each one when you buy its label.", color = Muted) }
             items(reg.entries, key = { it.id }) { e ->
-                EntryCard(e, state.exhibits, vm, onDelete = { deleting = e }, onPick = { kind -> pickFor = e.id to kind; picker.launch(arrayOf("application/pdf", "image/*")) })
+                EntryCard(e, state.exhibits, vm, onDelete = { deleting = e }, onPick = { kind -> pickProof(e.id, kind) })
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
@@ -166,7 +174,7 @@ fun ProofOfServicePanel(vm: ScannerViewModel, state: UiState, reg: ServiceRegist
 }
 
 @Composable
-private fun EntryCard(e: ServiceEntry, exhibits: List<Exhibit>, vm: ScannerViewModel, onDelete: () -> Unit, onPick: (String) -> Unit) {
+internal fun EntryCard(e: ServiceEntry, exhibits: List<Exhibit>, vm: ScannerViewModel, onDelete: (() -> Unit)?, onPick: (String) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var statusMenu by remember { mutableStateOf(false) }
@@ -180,7 +188,7 @@ private fun EntryCard(e: ServiceEntry, exhibits: List<Exhibit>, vm: ScannerViewM
                     Text(listOfNotNull(e.letter, e.letterExhibit).joinToString(" · "), fontWeight = FontWeight.SemiBold)
                     Text("${e.letterTypeLabel} · to ${e.addressee}", color = Muted, fontSize = 12.sp, maxLines = 3)
                 }
-                IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Remove from register") }
+                if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Remove from register") }
             }
             Text(
                 (if (e.served) "SERVED" else e.statusLabel) + (e.statusAt?.let { " · $it" } ?: ""),

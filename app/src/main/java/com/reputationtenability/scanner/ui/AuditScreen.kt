@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reputationtenability.scanner.data.Audit
 import com.reputationtenability.scanner.data.AuditIdentity
+import com.reputationtenability.scanner.data.AuditLetter
+import com.reputationtenability.scanner.data.ServiceEntry
 import com.reputationtenability.scanner.data.AuditTradeline
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -87,6 +89,7 @@ fun AuditPanel(vm: ScannerViewModel, state: UiState, audit: Audit) {
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AuditTradeline?>(null) }
     var identityFor by remember { mutableStateOf<String?>(null) }
+    val pickProof = rememberProofPicker(vm)
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -140,7 +143,13 @@ fun AuditPanel(vm: ScannerViewModel, state: UiState, audit: Audit) {
                 AuditTab.Letters -> {
                     item { EscalationCard() }
                     if (audit.letters.isEmpty()) item { Text("Letters appear once a tradeline is negative (late, charged off or in collection).", color = Muted) }
-                    items(audit.letters) { l -> LetterCard(l.title, l.to, l.kind, l.text, vm) }
+                    items(audit.letters) { l ->
+                        // The letter's Proof of service entry: logged under this letter, or matched from a receipt with the same number.
+                        val entry = state.auditService?.entries?.firstOrNull { e ->
+                            e.letter == l.mailLabel || (e.letter == audit.certifiedFrom[l.mailLabel] && e.trackingNumber == l.certified)
+                        }
+                        LetterCard(l, audit.certifiedFrom[l.mailLabel], entry, state, vm, pickProof)
+                    }
                 }
                 AuditTab.Ids -> {
                     item { Text("Compare the identifiers each bureau holds with yours. Mixed names, SSNs or addresses support a mixed-file dispute. SSN: last 4 digits only.", color = Muted, fontSize = 12.sp) }
@@ -257,9 +266,14 @@ private fun EscalationCard() {
 }
 
 @Composable
-private fun LetterCard(title: String, to: String, kind: String, text: String, vm: ScannerViewModel) {
+private fun LetterCard(
+    letter: AuditLetter, from: String?, entry: ServiceEntry?, state: UiState, vm: ScannerViewModel, pickProof: (Int, String) -> Unit
+) {
+    val (title, to, kind, text) = letter
     val clipboard = LocalClipboardManager.current
     var open by remember { mutableStateOf(false) }
+    var editing by remember(letter.mailLabel) { mutableStateOf(false) }
+    var number by remember(letter.mailLabel, letter.certified) { mutableStateOf(letter.certified.orEmpty()) }
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), color = Card) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(if (kind == "notice_demand") "Furnisher dispute and records demand" else "Bureau dispute", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -270,6 +284,33 @@ private fun LetterCard(title: String, to: String, kind: String, text: String, vm
                 OutlinedButton(onClick = { open = !open }, modifier = Modifier.weight(1f)) { Text(if (open) "Hide" else "Read", maxLines = 1) }
                 OutlinedButton(onClick = { clipboard.setText(AnnotatedString(text)); vm.showNotice("Letter copied.") }, modifier = Modifier.weight(1f)) { Text("Copy", maxLines = 1) }
                 OutlinedButton(onClick = { vm.shareAuditText(title, title, text) }, modifier = Modifier.weight(1f)) { Text("Share", maxLines = 1) }
+            }
+            // Certified mail: the number prints on the letter and is logged in Proof of service.
+            if (letter.certified != null && !editing) {
+                Text(
+                    "Certified Mail No. ${letter.certified.chunked(4).joinToString(" ")}" + (from?.let { " · from Proof of service: $it" } ?: ""),
+                    fontFamily = FontFamily.Monospace, fontSize = 12.sp
+                )
+                if (from == null) TextButton(onClick = { editing = true }) { Text("Change the number") }
+            } else {
+                OutlinedTextField(
+                    value = number, onValueChange = { v -> number = v.filter { it.isDigit() || it == ' ' }.take(30) },
+                    label = { Text("Certified Mail No.") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { vm.logAuditCertified(letter.mailLabel, number) { editing = false } }, enabled = number.any { it.isDigit() },
+                        modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    ) { Text("Save number", maxLines = 1) }
+                    if (editing) OutlinedButton(onClick = { editing = false; number = letter.certified.orEmpty() }, modifier = Modifier.weight(1f)) { Text("Cancel", maxLines = 1) }
+                }
+            }
+            if (entry != null) {
+                Text("Tracking and delivery evidence", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                EntryCard(entry, state.exhibits, vm, onDelete = null, onPick = { kind -> pickProof(entry.id, kind) })
+            } else {
+                Text("Save the certified number to track this letter and file its delivery confirmation and green card as evidence.", color = Muted, fontSize = 11.sp)
             }
         }
     }

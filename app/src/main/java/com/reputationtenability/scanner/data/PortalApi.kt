@@ -59,12 +59,15 @@ data class AuditTradeline(
 )
 data class AuditFinding(val flag: Int, val title: String, val item: String, val bureaus: List<String>, val fields: String, val defect: String, val cite: String, val verdict: String)
 data class AuditVerdict(val field: String, val verdict: String, val note: String)
-data class AuditLetter(val kind: String, val to: String, val title: String, val text: String)
+/** [mailLabel] names the letter's Proof of service entry; [certified] is the number printed on it (null until logged). */
+data class AuditLetter(val kind: String, val to: String, val title: String, val text: String, val mailLabel: String, val certified: String?)
 data class AuditCheck(val check: String, val ok: Boolean, val detail: String)
 data class AuditIdentity(val bureau: String, val names: String?, val ssnLast4: String?, val dob: String?, val addresses: String?)
 data class Audit(
     val tradelines: List<AuditTradeline>, val identities: List<AuditIdentity>, val findings: List<AuditFinding>,
-    val verdicts: Map<Int, List<AuditVerdict>>, val letters: List<AuditLetter>, val qc: List<AuditCheck>, val defectTable: String
+    val verdicts: Map<Int, List<AuditVerdict>>, val letters: List<AuditLetter>, val qc: List<AuditCheck>, val defectTable: String,
+    /** mailLabel → the Proof of service entry (logged another way, e.g. from a receipt) whose number prints on that letter. */
+    val certifiedFrom: Map<String, String> = emptyMap()
 )
 
 /** Intake module (workspace questionnaire + Stage 01). Forms are drawn from the field specs the portal sends. */
@@ -469,9 +472,12 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         verdicts = optJSONArray("verdicts").objs().associate { v ->
             v.getInt("tradelineId") to v.optJSONArray("fields").objs().map { AuditVerdict(it.optString("field"), it.optString("verdict"), it.optString("note")) }
         },
-        letters = optJSONArray("letters").objs().map { AuditLetter(it.optString("kind"), it.optString("to"), it.optString("title"), it.optString("text")) },
+        letters = optJSONArray("letters").objs().map {
+            AuditLetter(it.optString("kind"), it.optString("to"), it.optString("title"), it.optString("text"), it.optString("mailLabel"), it.str("certified"))
+        },
         qc = optJSONArray("qc").objs().map { AuditCheck(it.optString("check"), it.optBoolean("ok"), it.optString("detail")) },
-        defectTable = optString("defectTable")
+        defectTable = optString("defectTable"),
+        certifiedFrom = optJSONObject("certifiedFrom")?.let { m -> m.keys().asSequence().associateWith { m.optString(it) } } ?: emptyMap()
     )
 
     suspend fun audit(token: String): Audit = call(authed("/api/mobile/audit", token).build()).toAudit()
@@ -482,6 +488,14 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
 
     suspend fun deleteTradeline(token: String, id: Int): Audit =
         call(authed("/api/mobile/audit/tradelines/$id", token).delete().build()).toAudit()
+
+    /** Prints the certified number on the letter and logs it in Proof of service. Returns the check-digit warning (if any) and the audit. */
+    suspend fun logAuditCertified(token: String, mailLabel: String, trackingNumber: String, mailedDate: String?): Pair<String?, Audit> {
+        val body = JSONObject().put("mailLabel", mailLabel).put("trackingNumber", trackingNumber)
+        if (mailedDate != null) body.put("mailedDate", mailedDate)
+        val json = call(authed("/api/mobile/audit/certified", token).post(body.body()).build())
+        return json.str("warning") to json.getJSONObject("audit").toAudit()
+    }
 
     suspend fun saveIdentity(token: String, identity: AuditIdentity): Audit {
         val body = JSONObject().put("bureau", identity.bureau)
