@@ -130,6 +130,8 @@ data class UiState(
     val workspace: Workspace? = null,
     /** Proof of Service register; null while the panel is closed. */
     val service: ServiceRegister? = null,
+    /** The same register, loaded for the tracking cards under the audit letters. */
+    val auditService: ServiceRegister? = null,
     /** Set while scanning a delivery confirmation or green card for a register row. */
     val proofTarget: ProofTarget? = null,
     /** Metro 2 credit-report audit; null while the panel is closed. */
@@ -960,11 +962,29 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Loading the audit…") {
             val a = api.audit(token)
-            _state.update { it.copy(audit = a, service = null, violations = null, exhibitList = null, intake = null, disputes = null, caselaw = null, operator = null, output = null, templates = null) }
+            val reg = runCatching { api.service(token) }.getOrNull()
+            _state.update { it.copy(audit = a, auditService = reg, service = null, violations = null, exhibitList = null, intake = null, disputes = null, caselaw = null, operator = null, output = null, templates = null) }
         }
     }
 
-    fun closeAudit() = _state.update { it.copy(audit = null) }
+    fun closeAudit() = _state.update { it.copy(audit = null, auditService = null) }
+
+    /** Saves the certified number under an audit letter: it prints on the letter and is logged in Proof of service. */
+    fun logAuditCertified(mailLabel: String, number: String, onDone: () -> Unit) {
+        val token = session.token ?: return logout()
+        val digits = number.filter { it.isDigit() }
+        if (digits.length !in 20..22) return showError("Enter the 20 to 22 digit certified number from the receipt.")
+        launchBusy("Saving the certified number…") {
+            val (warning, a) = api.logAuditCertified(token, mailLabel, digits, null)
+            val reg = runCatching { api.service(token) }.getOrNull()
+            _state.update { it.copy(audit = a, auditService = reg ?: it.auditService, notice = warning ?: "Saved. The number now prints on the letter.") }
+            onDone()
+        }
+    }
+
+    /** After a register change, refresh whichever view shows it (Proof of service or the audit letters). */
+    private fun UiState.withRegister(reg: ServiceRegister) =
+        copy(service = if (service != null || audit == null) reg else null, auditService = if (audit != null) reg else auditService)
 
     /** Adds ([id] null) or updates a tradeline; [fields] is the full tradeline. */
     fun saveTradeline(id: Int?, fields: org.json.JSONObject, onDone: () -> Unit) {
@@ -1022,7 +1042,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy(label) {
             val reg = api.updateService(token, id, patch)
-            _state.update { it.copy(service = reg) }
+            _state.update { it.withRegister(reg) }
         }
     }
 
@@ -1037,7 +1057,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val token = session.token ?: return logout()
         launchBusy("Removing…") {
             val reg = api.deleteService(token, id)
-            _state.update { it.copy(service = reg) }
+            _state.update { it.withRegister(reg) }
         }
     }
 
@@ -1053,7 +1073,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy("Filing…") {
             try {
                 val (message, reg) = api.attachProof(token, entryId, kind, file, mime, fileName)
-                _state.update { it.copy(service = reg, notice = message) }
+                _state.update { it.withRegister(reg).copy(notice = message) }
                 refreshExhibitsQuietly(token)
             } finally {
                 file.delete()
@@ -1098,7 +1118,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val (message, reg) = api.attachProof(token, target.entryId, target.kind, out, "application/pdf", fileName)
                     _state.update {
-                        it.copy(service = reg, notice = message, proofTarget = null, pages = emptyList(), pageIndex = 0, ocr = emptyMap(), screen = Screen.Exhibits)
+                        it.withRegister(reg).copy(notice = message, proofTarget = null, pages = emptyList(), pageIndex = 0, ocr = emptyMap(), screen = Screen.Exhibits)
                     }
                     refreshExhibitsQuietly(token)
                 } finally {
