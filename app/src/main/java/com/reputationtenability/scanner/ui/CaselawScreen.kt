@@ -158,7 +158,7 @@ fun CaselawPanel(vm: ScannerViewModel, state: UiState, bank: CaselawBank) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("${b.bank} · ${b.count} reviewed", fontWeight = FontWeight.SemiBold, color = Gold)
                                 b.topics.forEach { t ->
-                                    Text("${if ((t.count ?: 0) > 0) "✓" else "○"} ${t.label}${t.count?.let { " — $it with a quote" } ?: ""}", fontSize = 12.sp, color = if ((t.count ?: 0) > 0) Good else Muted)
+                                    Text("${if ((t.count ?: 0) > 0) "✓" else "○"} ${t.label}${t.count?.let { ": $it with a quote" } ?: ""}", fontSize = 12.sp, color = if ((t.count ?: 0) > 0) Good else Muted)
                                 }
                             }
                         }
@@ -181,7 +181,7 @@ fun CaselawPanel(vm: ScannerViewModel, state: UiState, bank: CaselawBank) {
         AlertDialog(
             onDismissRequest = { reviewing = null },
             title = { Text("Mark reviewed?") },
-            text = { Text("Have you read this entry once against the opinion — citation, holding, quotes and pinpoints? Reviewed entries are locked; later fixes are added as corrections.") },
+            text = { Text("Have you read this entry once against the opinion (citation, holding, quotes and pinpoints)? Reviewed entries are locked; later fixes are added as corrections.") },
             confirmButton = { TextButton(onClick = { vm.reviewCaselawEntry(e.id); reviewing = null }) { Text("Yes, mark reviewed") } },
             dismissButton = { TextButton(onClick = { reviewing = null }) { Text("Cancel") } }
         )
@@ -204,7 +204,7 @@ private fun PickRow(title: String, p: CaselawPick?) {
 private fun EntryCard(e: CaselawEntry, vm: ScannerViewModel, onEdit: () -> Unit, onCorrect: () -> Unit, onDelete: () -> Unit, onReview: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var open by remember { mutableStateOf(false) }
-    val status = when { e.supersededById != null -> "SUPERSEDED BY ${e.supersededById}"; e.reviewed -> "IN THE BANK"; else -> "DRAFT — NOT REVIEWED" }
+    val status = when { e.supersededById != null -> "SUPERSEDED BY ${e.supersededById}"; e.reviewed -> "IN THE BANK"; else -> "DRAFT, NOT REVIEWED" }
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Line), color = Card) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

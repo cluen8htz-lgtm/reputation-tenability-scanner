@@ -383,7 +383,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
                 readPage(p).text
             }
             val joined = if (targets.size == 1) texts.first()
-            else texts.mapIndexed { i, t -> "— Page ${i + 1} —\n$t" }.joinToString("\n\n")
+            else texts.mapIndexed { i, t -> "Page ${i + 1}\n$t" }.joinToString("\n\n")
             _state.update { it.copy(extracted = joined.ifBlank { "No text was found. Try a sharper, well-lit scan." }) }
         }
     }
@@ -793,7 +793,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun answerInjury(exhibitId: Int, injury: String, note: String?) = operatorCall("Saving…", null) { api.operatorInjury(it, exhibitId, injury, note?.trim()?.ifBlank { null }) }
 
     fun logOperatorViolation(exhibitId: Int, basis: String, onDone: () -> Unit) {
-        if (basis.trim().length < 25) return showError("Write the specific factual basis — at least a full sentence.")
+        if (basis.trim().length < 25) return showError("Write the specific factual basis in at least one full sentence.")
         operatorCall("Logging the violation…", "Violation row logged with its own deadline.", onDone) { api.operatorViolation(it, exhibitId, basis.trim()) }
     }
 
