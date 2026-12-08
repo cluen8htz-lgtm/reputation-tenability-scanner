@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.reputationtenability.scanner.data.Audit
 import com.reputationtenability.scanner.data.AuditIdentity
 import com.reputationtenability.scanner.data.AuditLetter
+import com.reputationtenability.scanner.data.AuditReceipt
 import com.reputationtenability.scanner.data.ServiceEntry
 import com.reputationtenability.scanner.data.AuditTradeline
 import org.json.JSONObject
@@ -148,7 +149,9 @@ fun AuditPanel(vm: ScannerViewModel, state: UiState, audit: Audit) {
                         val entry = state.auditService?.entries?.firstOrNull { e ->
                             e.letter == l.mailLabel || (e.letter == audit.certifiedFrom[l.mailLabel] && e.trackingNumber == l.certified)
                         }
-                        LetterCard(l, audit.certifiedFrom[l.mailLabel], entry, state, vm, pickProof)
+                        val fits = audit.receiptFits[l.mailLabel].orEmpty().toSet()
+                        val picks = if (l.certified == null) audit.receipts.sortedBy { if (it.id in fits) 0 else 1 } else emptyList()
+                        LetterCard(l, audit.certifiedFrom[l.mailLabel], entry, picks, fits, state, vm, pickProof)
                     }
                 }
                 AuditTab.Ids -> {
@@ -267,7 +270,8 @@ private fun EscalationCard() {
 
 @Composable
 private fun LetterCard(
-    letter: AuditLetter, from: String?, entry: ServiceEntry?, state: UiState, vm: ScannerViewModel, pickProof: (Int, String) -> Unit
+    letter: AuditLetter, from: String?, entry: ServiceEntry?, picks: List<AuditReceipt>, fits: Set<Int>,
+    state: UiState, vm: ScannerViewModel, pickProof: (Int, String) -> Unit
 ) {
     val (title, to, kind, text) = letter
     val clipboard = LocalClipboardManager.current
@@ -304,6 +308,22 @@ private fun LetterCard(
                         modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
                     ) { Text("Save number", maxLines = 1) }
                     if (editing) OutlinedButton(onClick = { editing = false; number = letter.certified.orEmpty() }, modifier = Modifier.weight(1f)) { Text("Cancel", maxLines = 1) }
+                }
+            }
+            if (picks.isNotEmpty()) {
+                Text(
+                    if (picks.any { it.id in fits }) "Numbers already in Proof of service (from your uploaded receipts). Likely matches first:"
+                    else "Numbers in Proof of service not used by a letter yet:",
+                    color = Muted, fontSize = 12.sp
+                )
+                picks.forEach { r ->
+                    Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (r.id in fits) Gold else Line), color = Card) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(r.trackingNumber.chunked(4).joinToString(" "), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(r.addressee.ifBlank { r.letter } + if (r.id in fits) " · likely match" else "", color = Muted, fontSize = 12.sp, maxLines = 2)
+                            OutlinedButton(onClick = { vm.useAuditReceipt(letter.mailLabel, r.id) }, modifier = Modifier.fillMaxWidth()) { Text("Use this number", maxLines = 1) }
+                        }
+                    }
                 }
             }
             if (entry != null) {

@@ -982,6 +982,16 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Puts a number already in Proof of service (e.g. from an uploaded receipt) on an audit letter. */
+    fun useAuditReceipt(mailLabel: String, entryId: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Saving the certified number…") {
+            val (warning, a) = api.useAuditReceipt(token, mailLabel, entryId)
+            val reg = runCatching { api.service(token) }.getOrNull()
+            _state.update { it.copy(audit = a, auditService = reg ?: it.auditService, notice = warning ?: "Saved. The number from Proof of service now prints on the letter.") }
+        }
+    }
+
     /** After a register change, refresh whichever view shows it (Proof of service or the audit letters). */
     private fun UiState.withRegister(reg: ServiceRegister) =
         copy(service = if (service != null || audit == null) reg else null, auditService = if (audit != null) reg else auditService)
