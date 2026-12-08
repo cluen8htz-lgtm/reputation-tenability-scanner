@@ -54,6 +54,8 @@ data class AuditTradeline(
     val id: Int, val bureau: String, val furnisher: String, val accountRoot: String, val role: String,
     val originalCreditor: String?, val accountStatus: String?, val paymentHistory: String?, val dofd: String?,
     val currentBalance: Int?, val dateReported: String?, val balanceSince: String?, val ecoa: String?, val excerpt: String?,
+    /** Staff left this account out of every letter (furnisher and bureau); it stays in the audit. */
+    val leftOut: Boolean = false,
     /** Every field as the portal sent it, so an edit keeps the fields the app doesn't show. */
     val raw: JSONObject
 )
@@ -465,7 +467,7 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
                 id = o.getInt("id"), bureau = o.optString("bureau"), furnisher = o.optString("furnisher"), accountRoot = o.optString("accountRoot"),
                 role = o.optString("role", "original_creditor"), originalCreditor = o.str("originalCreditor"), accountStatus = o.str("accountStatus"),
                 paymentHistory = o.str("paymentHistory"), dofd = o.str("dofd"), currentBalance = if (o.isNull("currentBalance")) null else o.optInt("currentBalance"),
-                dateReported = o.str("dateReported"), balanceSince = o.str("balanceSince"), ecoa = o.str("ecoa"), excerpt = o.str("excerpt"), raw = o
+                dateReported = o.str("dateReported"), balanceSince = o.str("balanceSince"), ecoa = o.str("ecoa"), excerpt = o.str("excerpt"), leftOut = o.optBoolean("leftOut", false), raw = o
             )
         },
         identities = optJSONArray("identities").objs().map { AuditIdentity(it.optString("bureau"), it.str("names"), it.str("ssnLast4"), it.str("dob"), it.str("addresses")) },
@@ -497,6 +499,12 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
 
     suspend fun deleteTradeline(token: String, id: Int): Audit =
         call(authed("/api/mobile/audit/tradelines/$id", token).delete().build()).toAudit()
+
+    /** Leaves the account (on every bureau) out of the furnisher and bureau letters, or puts it back. Returns how many entries changed and the audit. */
+    suspend fun setLeftOut(token: String, id: Int, leftOut: Boolean): Pair<Int, Audit> {
+        val json = call(authed("/api/mobile/audit/tradelines/$id/leave-out", token).post(JSONObject().put("leftOut", leftOut).body()).build())
+        return json.optInt("updated") to json.getJSONObject("audit").toAudit()
+    }
 
     /** Prints the certified number on the letter and logs it in Proof of service. Returns the check-digit warning (if any) and the audit. */
     suspend fun logAuditCertified(token: String, mailLabel: String, trackingNumber: String, mailedDate: String?): Pair<String?, Audit> {

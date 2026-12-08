@@ -1015,6 +1015,14 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setLeftOut(id: Int, leftOut: Boolean) {
+        val token = session.token ?: return logout()
+        launchBusy(if (leftOut) "Leaving it out of the letters…" else "Putting it back in the letters…") {
+            val (n, a) = api.setLeftOut(token, id, leftOut)
+            _state.update { it.copy(audit = a, notice = "${if (leftOut) "Left out of" else "Back in"} every letter ($n bureau entr${if (n == 1) "y" else "ies"} for this account).") }
+        }
+    }
+
     fun saveIdentity(identity: AuditIdentity, onDone: () -> Unit) {
         val token = session.token ?: return logout()
         if (identity.ssnLast4 != null && !Regex("^\\d{4}$").matches(identity.ssnLast4)) return showError("SSN: enter the last 4 digits only.")

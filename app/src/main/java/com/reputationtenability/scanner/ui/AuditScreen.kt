@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -121,7 +122,7 @@ fun AuditPanel(vm: ScannerViewModel, state: UiState, audit: Audit) {
                     }
                     if (audit.tradelines.isEmpty()) item { Text("No tradelines yet. Add each account once per bureau that reports it.", color = Muted) }
                     items(audit.tradelines, key = { it.id }) { t ->
-                        TradelineCard(t, audit.verdicts[t.id].orEmpty(), onEdit = { editing = t }, onDelete = { deleting = t })
+                        TradelineCard(t, audit.verdicts[t.id].orEmpty(), busy = state.busy, onEdit = { editing = t }, onDelete = { deleting = t }, onLeaveOut = { vm.setLeftOut(t.id, it) })
                     }
                 }
                 AuditTab.Defects -> {
@@ -218,7 +219,7 @@ fun AuditPanel(vm: ScannerViewModel, state: UiState, audit: Audit) {
 }
 
 @Composable
-private fun TradelineCard(t: AuditTradeline, verdicts: List<com.reputationtenability.scanner.data.AuditVerdict>, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun TradelineCard(t: AuditTradeline, verdicts: List<com.reputationtenability.scanner.data.AuditVerdict>, busy: Boolean, onEdit: () -> Unit, onDelete: () -> Unit, onLeaveOut: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val problems = verdicts.count { it.verdict != "COMPLIANT" }
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, if (problems > 0) Bad.copy(alpha = 0.5f) else Line), color = Card) {
@@ -234,6 +235,13 @@ private fun TradelineCard(t: AuditTradeline, verdicts: List<com.reputationtenabi
                 listOfNotNull(t.currentBalance?.let { "Balance $$it" }, t.dofd?.let { "DOFD $it" }, t.dateReported?.let { "Reported $it" }).joinToString(" · ").ifBlank { "No balance or dates entered" },
                 fontSize = 12.sp, fontFamily = FontFamily.Monospace
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Leave out of letters", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (t.leftOut) "Not in the furnisher letter or any bureau letter." else "Applies to this account on every bureau.", color = if (t.leftOut) Gold else Muted, fontSize = 11.sp)
+                }
+                Switch(checked = t.leftOut, onCheckedChange = onLeaveOut, enabled = !busy)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { open = !open }, modifier = Modifier.weight(1f)) { Text(if (problems > 0) "$problems field issue(s)" else "Field verdicts", maxLines = 1, color = if (problems > 0) Bad else Color.Unspecified) }
                 OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit", maxLines = 1) }
