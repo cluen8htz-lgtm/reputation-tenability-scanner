@@ -128,6 +128,7 @@ private fun BusyOverlay(label: String) {
 
 @Composable
 fun LoginScreen(vm: ScannerViewModel, state: UiState) {
+    if (state.twoFactorChallenge != null) return TwoFactorScreen(vm, state)
     var identifier by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     Column(
@@ -176,6 +177,37 @@ fun LoginScreen(vm: ScannerViewModel, state: UiState) {
             "No account yet? Continue with Google to create one, or sign up on the website.",
             color = Muted, fontSize = 12.sp
         )
+    }
+}
+
+/** Second sign-in step for accounts with two-factor on. */
+@Composable
+fun TwoFactorScreen(vm: ScannerViewModel, state: UiState) {
+    var code by rememberSaveable { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Eyebrow("Two-factor sign-in")
+        Spacer(Modifier.height(12.dp))
+        Text("Enter your sign-in code.", fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Open your authenticator app and enter the 6-digit code for Reputation Tenability. Lost your phone? Enter one of your recovery codes instead.", color = Muted)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(
+            value = code, onValueChange = { code = it.take(20) }, label = { Text("Code") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = { vm.submitTwoFactor(code) }, enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)
+        ) { Text("Verify and sign in", fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = { vm.cancelTwoFactor() }, enabled = !state.busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Back to sign in")
+        }
     }
 }
 
