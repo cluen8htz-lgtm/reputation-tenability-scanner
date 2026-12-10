@@ -284,6 +284,7 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
         )
         TextButton(onClick = vm::logout) { Text("Sign out") }
         Text("RT Scanner version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 11.sp)
+        Text("© 2026 Reputation Tenability. All rights reserved. Proprietary software.", color = Muted, fontSize = 11.sp)
     }
 }
 
