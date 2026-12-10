@@ -13,6 +13,7 @@ import java.security.SecureRandom
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.reputationtenability.scanner.data.ApiException
+import com.reputationtenability.scanner.data.TwoFactorRequired
 import com.reputationtenability.scanner.data.CallEntry
 import com.reputationtenability.scanner.data.Category
 import com.reputationtenability.scanner.data.ServiceRegister
@@ -91,6 +92,8 @@ data class UiState(
     val busy: Boolean = false,
     val busyLabel: String = "",
     val error: String? = null,
+    /** Set while the sign-in screen asks for a two-factor code (the portal's short-lived challenge). */
+    val twoFactorChallenge: String? = null,
     val categories: List<Category> = DEFAULT_CATEGORIES,
     val category: String = "statements",
     val cycle: String = "",
@@ -627,11 +630,37 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun login(identifier: String, password: String) {
         if (identifier.isBlank() || password.isBlank()) return showError("Enter your username or email and password.")
         launchBusy("Signing in…") {
-            val (token, name) = api.login(identifier.trim(), password)
-            session.token = token
-            session.displayName = name
-            _state.update { it.copy(screen = Screen.Scan, userName = name) }
+            try {
+                signedIn(api.login(identifier.trim(), password))
+            } catch (e: TwoFactorRequired) {
+                _state.update { it.copy(twoFactorChallenge = e.challenge) }
+            }
         }
+    }
+
+    /** Second step for accounts with two-factor on: a 6-digit authenticator code or a recovery code. */
+    fun submitTwoFactor(code: String) {
+        val challenge = _state.value.twoFactorChallenge ?: return
+        val trimmed = code.trim()
+        if (trimmed.length < 6) return showError("Enter the 6-digit code from your authenticator app.")
+        launchBusy("Checking code…") {
+            try {
+                signedIn(api.loginSecondFactor(challenge, trimmed))
+            } catch (e: ApiException) {
+                // An expired challenge means starting over; a wrong code keeps the code screen open.
+                if (e.message?.contains("timed out") == true) _state.update { it.copy(twoFactorChallenge = null) }
+                throw e
+            }
+        }
+    }
+
+    fun cancelTwoFactor() = _state.update { it.copy(twoFactorChallenge = null, error = null) }
+
+    private fun signedIn(result: Pair<String, String>) {
+        val (token, name) = result
+        session.token = token
+        session.displayName = name
+        _state.update { it.copy(screen = Screen.Scan, userName = name, twoFactorChallenge = null) }
     }
 
     /** Start Google sign-in: returns the portal URL to open in a Custom Tab. */
@@ -662,10 +691,11 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         launchBusy("Signing in with Google…") {
-            val (token, name) = api.googleExchange(code, verifier)
-            session.token = token
-            session.displayName = name
-            _state.update { it.copy(screen = Screen.Scan, userName = name) }
+            try {
+                signedIn(api.googleExchange(code, verifier))
+            } catch (e: TwoFactorRequired) {
+                _state.update { it.copy(twoFactorChallenge = e.challenge) }
+            }
         }
     }
 

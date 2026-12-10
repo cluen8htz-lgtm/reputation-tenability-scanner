@@ -248,7 +248,10 @@ data class ServiceEntry(
 )
 data class ServiceRegister(val entries: List<ServiceEntry>, val untracked: List<String>, val registerText: String, val registerCsv: String)
 
-class ApiException(message: String, val unauthorized: Boolean = false) : Exception(message)
+open class ApiException(message: String, val unauthorized: Boolean = false) : Exception(message)
+
+/** The password (or Google) step worked, but the account has two-factor sign-in on: send [challenge] and a code to [PortalApi.loginSecondFactor]. */
+class TwoFactorRequired(val challenge: String) : ApiException("Enter the 6-digit code from your authenticator app.")
 
 /** Talks to the Reputation Tenability portal's /api/mobile endpoints. */
 class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/')) {
@@ -259,13 +262,19 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         .readTimeout(120, TimeUnit.SECONDS)
         .build()
 
-    private suspend fun call(request: Request): JSONObject = withContext(Dispatchers.IO) {
+    /**
+     * [signIn] is for the sign-in endpoints: a 401 there means a wrong password or code, not an
+     * expired session, so it must not sign the app out; a 401 asking for a second factor becomes
+     * [TwoFactorRequired].
+     */
+    private suspend fun call(request: Request, signIn: Boolean = false): JSONObject = withContext(Dispatchers.IO) {
         try {
             http.newCall(request).execute().use { res ->
                 val body = res.body?.string().orEmpty()
                 val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
                 if (!res.isSuccessful) {
-                    throw ApiException(json.optString("error").ifBlank { "Server error (${res.code})." }, res.code == 401)
+                    if (signIn && res.code == 401 && json.optBoolean("twoFactorRequired")) throw TwoFactorRequired(json.getString("challenge"))
+                    throw ApiException(json.optString("error").ifBlank { "Server error (${res.code})." }, res.code == 401 && !signIn)
                 }
                 json
             }
@@ -280,7 +289,17 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
     suspend fun login(identifier: String, password: String): Pair<String, String> {
         val body = JSONObject().put("identifier", identifier).put("password", password).toString()
             .toRequestBody("application/json".toMediaType())
-        val json = call(Request.Builder().url("$baseUrl/api/mobile/login").post(body).build())
+        return signedIn(call(Request.Builder().url("$baseUrl/api/mobile/login").post(body).build(), signIn = true))
+    }
+
+    /** Second sign-in step for accounts with two-factor on: the challenge from [TwoFactorRequired] plus an authenticator or recovery code. */
+    suspend fun loginSecondFactor(challenge: String, code: String): Pair<String, String> {
+        val body = JSONObject().put("challenge", challenge).put("code", code).toString()
+            .toRequestBody("application/json".toMediaType())
+        return signedIn(call(Request.Builder().url("$baseUrl/api/mobile/login/2fa").post(body).build(), signIn = true))
+    }
+
+    private fun signedIn(json: JSONObject): Pair<String, String> {
         val user = json.getJSONObject("user")
         val name = user.optString("name").ifBlank { user.optString("username") }
         return json.getString("token") to name
@@ -290,10 +309,7 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
     suspend fun googleExchange(code: String, verifier: String): Pair<String, String> {
         val body = JSONObject().put("code", code).put("verifier", verifier).toString()
             .toRequestBody("application/json".toMediaType())
-        val json = call(Request.Builder().url("$baseUrl/api/mobile/google/exchange").post(body).build())
-        val user = json.getJSONObject("user")
-        val name = user.optString("name").ifBlank { user.optString("username") }
-        return json.getString("token") to name
+        return signedIn(call(Request.Builder().url("$baseUrl/api/mobile/google/exchange").post(body).build(), signIn = true))
     }
 
     fun googleStartUrl(challenge: String): String =
