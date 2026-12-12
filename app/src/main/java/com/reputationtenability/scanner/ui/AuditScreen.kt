@@ -94,10 +94,10 @@ fun AuditPanel(vm: ScannerViewModel, state: UiState, audit: Audit) {
     val pickProof = rememberProofPicker(vm)
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Metro 2 audit · SOP-FCRA-001")
-                Text("Credit report audit", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("Credit report audit")
             }
             IconButton(onClick = vm::closeAudit) { Icon(Icons.Default.Close, contentDescription = "Back to exhibits") }
         }
@@ -117,7 +117,7 @@ fun AuditPanel(vm: ScannerViewModel, state: UiState, audit: Audit) {
                     item {
                         Button(
                             onClick = { adding = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                            colors = rtPrimary()
                         ) { Icon(Icons.Default.Add, contentDescription = null); Text("  Add a tradeline") }
                     }
                     if (audit.tradelines.isEmpty()) item { Text("No tradelines yet. Add each account once per bureau that reports it.", color = Muted) }
@@ -313,7 +313,7 @@ private fun LetterCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { vm.logAuditCertified(letter.mailLabel, number) { editing = false } }, enabled = number.any { it.isDigit() },
-                        modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                        modifier = Modifier.weight(1f), colors = rtPrimary()
                     ) { Text("Save number", maxLines = 1) }
                     if (editing) OutlinedButton(onClick = { editing = false; number = letter.certified.orEmpty() }, modifier = Modifier.weight(1f)) { Text("Cancel", maxLines = 1) }
                 }

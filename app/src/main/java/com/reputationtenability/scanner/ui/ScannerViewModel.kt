@@ -89,6 +89,9 @@ data class PrintRequest(val pdf: File, val title: String, val pages: Int)
 data class UiState(
     val screen: Screen = Screen.Login,
     val userName: String? = null,
+    val userEmail: String? = null,
+    /** Staff ("admin") see the back-office menu; clients see the client-portal menu. */
+    val staff: Boolean = false,
     val busy: Boolean = false,
     val busyLabel: String = "",
     val error: String? = null,
@@ -176,7 +179,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (session.token != null) {
-            _state.update { it.copy(screen = Screen.Scan, userName = session.displayName) }
+            _state.update { it.copy(screen = Screen.Scan, userName = session.displayName, userEmail = session.email, staff = session.role == "admin") }
         }
         viewModelScope.launch {
             runCatching { api.categories() }.onSuccess { list -> if (list.isNotEmpty()) _state.update { it.copy(categories = list) } }
@@ -656,11 +659,12 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelTwoFactor() = _state.update { it.copy(twoFactorChallenge = null, error = null) }
 
-    private fun signedIn(result: Pair<String, String>) {
-        val (token, name) = result
-        session.token = token
-        session.displayName = name
-        _state.update { it.copy(screen = Screen.Scan, userName = name, twoFactorChallenge = null) }
+    private fun signedIn(result: com.reputationtenability.scanner.data.SignedIn) {
+        session.token = result.token
+        session.displayName = result.name
+        session.email = result.email
+        session.role = result.role
+        _state.update { it.copy(screen = Screen.Scan, userName = result.name, userEmail = result.email, staff = result.role == "admin", twoFactorChallenge = null) }
     }
 
     /** Start Google sign-in: returns the portal URL to open in a Custom Tab. */
@@ -752,6 +756,12 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeViolations() = _state.update { it.copy(violations = null) }
+
+    /** The plain Billing error page (exhibits), with no module panel open on top of it. */
+    fun showBillingError() {
+        _state.update { it.copy(violations = null, service = null, audit = null, auditService = null, intake = null, disputes = null, caselaw = null, operator = null, output = null, templates = null, exhibitList = null) }
+        go(Screen.Exhibits)
+    }
 
     fun addViolation(
         violationDate: String, discoveryDate: String?, defendant: String, statute: String, basis: String,

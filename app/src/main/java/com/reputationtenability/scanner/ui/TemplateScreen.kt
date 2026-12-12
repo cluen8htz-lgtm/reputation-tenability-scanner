@@ -60,10 +60,10 @@ fun TemplatePanel(vm: ScannerViewModel, state: UiState, t: Templates) {
     BackHandler { if (tab == TplTab.Edit) tab = TplTab.List else vm.closeTemplates() }
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Stage 08 · Template revision engine")
-                Text("Template revision", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("Template revision")
             }
             IconButton(onClick = vm::closeTemplates) { Icon(Icons.Default.Close, contentDescription = "Back to exhibits") }
         }
@@ -72,7 +72,7 @@ fun TemplatePanel(vm: ScannerViewModel, state: UiState, t: Templates) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TplTab.values().forEach { x ->
                 val label = when (x) { TplTab.List -> "${x.label} (${t.revisions.size})"; TplTab.Edit -> if (editId != null) "Edit template" else x.label }
-                if (x == tab) Button(onClick = {}, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text(label, maxLines = 1, fontSize = 12.sp) }
+                if (x == tab) Button(onClick = {}, shape = RoundedCornerShape(10.dp), colors = rtPrimary()) { Text(label, maxLines = 1, fontSize = 12.sp) }
                 else OutlinedButton(onClick = { if (x == TplTab.Edit) { editId = null; draft = blankTpl }; tab = x }, shape = RoundedCornerShape(10.dp)) { Text(label, maxLines = 1, fontSize = 12.sp) }
             }
         }
@@ -105,13 +105,13 @@ private fun TplCard(r: TplRevision, vm: ScannerViewModel, onEdit: () -> Unit) {
             r.warnings.forEach { Text("! $it", color = Bad, fontSize = 11.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("changes" to "Changes", "text" to "Text", "log" to "Log").forEach { (k, l) ->
-                    if (show == k) Button(onClick = { show = "" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text(l, maxLines = 1, fontSize = 12.sp) }
+                    if (show == k) Button(onClick = { show = "" }, modifier = Modifier.weight(1f), colors = rtPrimary()) { Text(l, maxLines = 1, fontSize = 12.sp) }
                     else OutlinedButton(onClick = { show = k }, modifier = Modifier.weight(1f)) { Text(l, maxLines = 1, fontSize = 12.sp) }
                 }
             }
             when (show) {
                 "changes" -> r.changes.forEach { c ->
-                    Column(Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.fillMaxWidth().background(Tint, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(c.lockLabel, color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Text(c.note, color = Muted, fontSize = 11.sp)
                         Text(c.before, color = Bad, fontSize = 11.sp, textDecoration = TextDecoration.LineThrough)
@@ -129,15 +129,15 @@ private fun TplCard(r: TplRevision, vm: ScannerViewModel, onEdit: () -> Unit) {
                 OutlinedButton(onClick = { vm.shareAuditText(r.title.replace(Regex("[^\\w.-]+"), "_").take(80), r.title, r.text) }, modifier = Modifier.weight(1f)) { Text("Share", maxLines = 1, fontSize = 12.sp) }
             }
             if (!r.approved) {
-                if (confirm == "approve") Button(onClick = { confirm = ""; vm.approveTemplate(r.id) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Tap again: approve and lock") }
-                else Button(onClick = { confirm = "approve" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Approve revision") }
+                if (confirm == "approve") Button(onClick = { confirm = ""; vm.approveTemplate(r.id) }, modifier = Modifier.fillMaxWidth(), colors = rtPrimary()) { Text("Tap again: approve and lock") }
+                else Button(onClick = { confirm = "approve" }, modifier = Modifier.fillMaxWidth(), colors = rtPrimary()) { Text("Approve revision") }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit", maxLines = 1) }
                     if (confirm == "delete") TextButton(onClick = { confirm = ""; vm.deleteTemplate(r.id) }, modifier = Modifier.weight(1f)) { Text("Tap to delete", color = Bad, maxLines = 1) }
                     else OutlinedButton(onClick = { confirm = "delete" }, modifier = Modifier.weight(1f)) { Text("Delete", color = Bad, maxLines = 1) }
                 }
             } else {
-                if (!r.sent) Button(onClick = { vm.templateToOutput(r.id) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Send to Output contract") }
+                if (!r.sent) Button(onClick = { vm.templateToOutput(r.id) }, modifier = Modifier.fillMaxWidth(), colors = rtPrimary()) { Text("Send to Output contract") }
                 else OutlinedButton(onClick = vm::openOutput, modifier = Modifier.fillMaxWidth()) { Text("Open in Output contract") }
                 OutlinedButton(onClick = { vm.reviseTemplateAgain(r.id) }, modifier = Modifier.fillMaxWidth()) { Text("Revise again") }
             }
@@ -155,7 +155,7 @@ private fun TplEditor(t: Templates, d: TplDraft, onChange: (TplDraft) -> Unit, o
         Text("Type", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             t.kinds.forEach { k ->
-                if (d.kind == k.value) Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text(k.label, maxLines = 1, fontSize = 12.sp) }
+                if (d.kind == k.value) Button(onClick = {}, colors = rtPrimary()) { Text(k.label, maxLines = 1, fontSize = 12.sp) }
                 else OutlinedButton(onClick = { onChange(d.copy(kind = k.value)) }) { Text(k.label, maxLines = 1, fontSize = 12.sp) }
             }
         }
@@ -176,7 +176,7 @@ private fun TplEditor(t: Templates, d: TplDraft, onChange: (TplDraft) -> Unit, o
         Text("Violation rows (exact statutes and deadlines)", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         if (t.violations.isEmpty()) Text("No violation rows logged.", color = Muted, fontSize = 12.sp)
         t.violations.forEach { v -> TplCheck(v.label, v.id in s.violationIds) { sel(s.copy(violationIds = if (v.id in s.violationIds) s.violationIds - v.id else s.violationIds + v.id)) } }
-        Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Revise") }
+        Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = rtPrimary()) { Text("Revise") }
     }
 }
 

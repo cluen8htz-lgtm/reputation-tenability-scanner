@@ -286,27 +286,27 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
     private fun authed(path: String, token: String) =
         Request.Builder().url("$baseUrl$path").header("Authorization", "Bearer $token")
 
-    suspend fun login(identifier: String, password: String): Pair<String, String> {
+    suspend fun login(identifier: String, password: String): SignedIn {
         val body = JSONObject().put("identifier", identifier).put("password", password).toString()
             .toRequestBody("application/json".toMediaType())
         return signedIn(call(Request.Builder().url("$baseUrl/api/mobile/login").post(body).build(), signIn = true))
     }
 
     /** Second sign-in step for accounts with two-factor on: the challenge from [TwoFactorRequired] plus an authenticator or recovery code. */
-    suspend fun loginSecondFactor(challenge: String, code: String): Pair<String, String> {
+    suspend fun loginSecondFactor(challenge: String, code: String): SignedIn {
         val body = JSONObject().put("challenge", challenge).put("code", code).toString()
             .toRequestBody("application/json".toMediaType())
         return signedIn(call(Request.Builder().url("$baseUrl/api/mobile/login/2fa").post(body).build(), signIn = true))
     }
 
-    private fun signedIn(json: JSONObject): Pair<String, String> {
+    private fun signedIn(json: JSONObject): SignedIn {
         val user = json.getJSONObject("user")
         val name = user.optString("name").ifBlank { user.optString("username") }
-        return json.getString("token") to name
+        return SignedIn(json.getString("token"), name, user.str("email"), user.optString("role", "user"))
     }
 
     /** Finish "Continue with Google": trade the one-time code (and our verifier) for a session token. */
-    suspend fun googleExchange(code: String, verifier: String): Pair<String, String> {
+    suspend fun googleExchange(code: String, verifier: String): SignedIn {
         val body = JSONObject().put("code", code).put("verifier", verifier).toString()
             .toRequestBody("application/json".toMediaType())
         return signedIn(call(Request.Builder().url("$baseUrl/api/mobile/google/exchange").post(body).build(), signIn = true))
@@ -977,3 +977,6 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         )
     }
 }
+
+/** A finished sign-in: the session token and who signed in ([role] "admin" is staff, "user" is a client). */
+data class SignedIn(val token: String, val name: String, val email: String?, val role: String)

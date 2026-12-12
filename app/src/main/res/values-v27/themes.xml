@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.RTScanner" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFDF9</item>
+        <item name="android:statusBarColor">#FBF8F2</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FFFDF9</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

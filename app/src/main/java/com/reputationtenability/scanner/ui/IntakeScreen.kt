@@ -121,10 +121,10 @@ fun IntakePanel(vm: ScannerViewModel, state: UiState, intake: Intake) {
     val clipboard = LocalClipboardManager.current
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Intake · Stage 01")
-                Text("Case intake", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("Case intake")
             }
             IconButton(onClick = vm::closeIntake) { Icon(Icons.Default.Close, contentDescription = "Back to exhibits") }
         }
@@ -156,7 +156,7 @@ fun IntakePanel(vm: ScannerViewModel, state: UiState, intake: Intake) {
                     item {
                         Button(
                             onClick = { form = emptyMap(); editing = Editing.Sheet(null, null, "") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                            colors = rtPrimary()
                         ) { Icon(Icons.Default.Add, contentDescription = null); Text("  New extraction sheet") }
                     }
                     if (intake.sheets.isEmpty()) item { Text("No sheets yet. Make one for each document: statements, credit reports, letters, the summons.", color = Muted) }
@@ -184,7 +184,7 @@ fun IntakePanel(vm: ScannerViewModel, state: UiState, intake: Intake) {
                     item {
                         Button(
                             onClick = { form = intake.params.toForm(); editing = Editing.Params }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                            colors = rtPrimary()
                         ) { Text("Edit the questionnaire") }
                     }
                     item {
@@ -253,7 +253,7 @@ private fun SheetCard(s: IntakeSheet, onEdit: () -> Unit, onConfirm: () -> Unit,
             }
             Button(
                 onClick = onConfirm, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
-                colors = if (s.confirmed) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                colors = if (s.confirmed) ButtonDefaults.outlinedButtonColors() else rtPrimary()
             ) { Text(if (s.confirmed) "Unconfirm" else "I checked it against the document", maxLines = 1) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit", maxLines = 1) }
@@ -331,7 +331,7 @@ private fun SpecFormScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
-            Button(onClick = onSave, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Save") }
+            Button(onClick = onSave, modifier = Modifier.weight(1f), colors = rtPrimary()) { Text("Save") }
         }
     }
 }

@@ -76,8 +76,10 @@ fun WorkspaceScreen(vm: ScannerViewModel, state: UiState) {
 
     if (doc == null) {
         Column(Modifier.fillMaxSize().padding(20.dp)) {
-            Eyebrow("Workspace")
-            Text("The Litigation Counsel", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.heroCard()) {
+                Eyebrow("Workspace")
+                PageTitle("The Litigation Counsel")
+            }
             Spacer(Modifier.height(12.dp))
             if (!state.busy) OutlinedButton(onClick = vm::loadWorkspace) { Text("Load the workspace") }
         }
@@ -96,11 +98,13 @@ fun WorkspaceScreen(vm: ScannerViewModel, state: UiState) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Spacer(Modifier.height(20.dp))
-            Eyebrow("Workspace · build ${doc.build}")
-            Text("The Litigation Counsel", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("The full ${doc.pages}-page document (compiled ${doc.compiled}) in ${doc.sections.size} files. Educational material, not legal advice.", color = Muted, fontSize = 12.sp)
+            Column(Modifier.heroCard()) {
+                Eyebrow("Workspace · build ${doc.build}")
+                PageTitle("The Litigation Counsel")
+                Text("The full ${doc.pages}-page document (compiled ${doc.compiled}) in ${doc.sections.size} files. Educational material, not legal advice.", color = Muted, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 10.dp))
+            }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = vm::shareWorkspacePdf, border = BorderStroke(1.dp, Gold)) { Text("Open the original PDF", color = Gold) }
+            OutlinedButton(onClick = vm::shareWorkspacePdf, border = BorderStroke(1.5.dp, Ink)) { Text("Open the original PDF", color = Ink, fontWeight = FontWeight.ExtraBold) }
             doc.knownGaps.forEach { gap ->
                 Text(gap, color = Bad, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp).background(Bad.copy(alpha = 0.1f), RoundedCornerShape(8.dp)).padding(10.dp))
             }

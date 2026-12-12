@@ -1,7 +1,9 @@
 <resources>
-    <style name="Theme.RTScanner" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#09090B</item>
-        <item name="android:statusBarColor">#09090B</item>
-        <item name="android:navigationBarColor">#09090B</item>
+    <!-- The website portal's cream header and paper background, with dark status-bar icons. -->
+    <style name="Theme.RTScanner" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFDF9</item>
+        <item name="android:statusBarColor">#FBF8F2</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FFFDF9</item>
     </style>
 </resources>
