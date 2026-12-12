@@ -99,11 +99,26 @@ object PortalIcons {
         "M14.05 2a9 9 0 0 1 8 7.94", "M14.05 6A5 5 0 0 1 18 10"
     )
     val Library = line("library", "M16 6l4 14", "M12 6v14", "M8 8v12", "M4 4v16")
+    val Landmark = line("landmark", "M3 22h18", "M6 18v-7", "M10 18v-7", "M14 18v-7", "M18 18v-7", "M12 2l8 5H4z")
+    val BookOpen = line("book_open", "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z", "M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z")
+    val Video = line(
+        "video", "M16 13l5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5",
+        "M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"
+    )
+    val KeyRound = line(
+        "key_round",
+        "M2.59 17.41A2 2 0 0 0 2 18.83V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.17a2 2 0 0 0 1.41-.59l.82-.81a6.5 6.5 0 1 0-4-4z",
+        circle(16.5f, 7.5f, 0.5f)
+    )
+    val Camera = line("camera", "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z", circle(12f, 13f, 3f))
     val Globe = line("globe", circle(12f, 12f, 10f), "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "M2 12h20")
 }
 
-/** One page in the menu. [active] decides which row is highlighted. */
-data class PortalPage(val label: String, val icon: ImageVector, val active: (UiState) -> Boolean, val open: (ScannerViewModel) -> Unit)
+/** One page in the menu. [active] decides which row is highlighted. A page with [web] set opens that website path instead. */
+data class PortalPage(
+    val label: String, val icon: ImageVector,
+    val active: (UiState) -> Boolean = { false }, val open: (ScannerViewModel) -> Unit = {}, val web: String? = null
+)
 
 private fun panelOpen(s: UiState) = s.violations != null || s.service != null || s.audit != null || s.intake != null || s.disputes != null ||
     s.caselaw != null || s.operator != null || s.output != null || s.templates != null
@@ -121,6 +136,20 @@ val PORTAL_PAGES = listOf(
     PortalPage("Output contract", PortalIcons.ShieldCheck, { it.screen == Screen.Exhibits && it.output != null && it.templates == null }, { it.go(Screen.Exhibits); it.openOutput() }),
     PortalPage("Call log", PortalIcons.PhoneCall, { it.screen == Screen.Calls }, { it.go(Screen.Calls) }),
     PortalPage("Litigation Counsel workspace", PortalIcons.Library, { it.screen == Screen.Workspace }, { it.go(Screen.Workspace) }),
+)
+
+/**
+ * The client portal (the website's CLIENT_NAV, same order): the pages a client fills in or uses themselves.
+ * Pages the app doesn't have yet open the same page on the website. The scanner stays first: it is what the app is for.
+ */
+val CLIENT_PAGES = listOf(
+    PortalPage("Scan documents", PortalIcons.Camera, { it.screen == Screen.Scan || it.screen == Screen.Document }, { it.go(Screen.Scan) }),
+    PortalPage("Client intake", PortalIcons.UserRound, web = "/portal/intake"),
+    PortalPage("My lawsuit", PortalIcons.Landmark, web = "/portal/lawsuit"),
+    PortalPage("Call log", PortalIcons.PhoneCall, { it.screen == Screen.Calls }, { it.go(Screen.Calls) }),
+    PortalPage("Learn", PortalIcons.BookOpen, web = "/portal/learn"),
+    PortalPage("Video classes", PortalIcons.Video, web = "/portal/videos"),
+    PortalPage("Account", PortalIcons.KeyRound, web = "/portal/account"),
 )
 
 /** The cream bar at the top of every signed-in page: the badge on the left, the menu button on the right. */
@@ -163,14 +192,17 @@ fun PortalMenu(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
             }
             HorizontalDivider(color = Line)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                PORTAL_PAGES.forEach { page ->
-                    MenuRow(page.label, page.icon, page.active(state)) { onClose(); page.open(vm) }
-                }
-                MenuRow("Full portal on the website", PortalIcons.Globe, false) {
-                    onClose()
-                    val path = if (state.staff) "/office" else "/portal"
+                val openWeb = { path: String ->
                     CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(BuildConfig.PORTAL_URL.trimEnd('/') + path))
                 }
+                (if (state.staff) PORTAL_PAGES else CLIENT_PAGES).forEach { page ->
+                    MenuRow(page.label, page.icon, page.active(state)) {
+                        onClose()
+                        val web = page.web
+                        if (web != null) openWeb(web) else page.open(vm)
+                    }
+                }
+                if (state.staff) MenuRow("Full portal on the website", PortalIcons.Globe, false) { onClose(); openWeb("/office") }
             }
             HorizontalDivider(color = Line)
             Row(
