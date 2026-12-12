@@ -85,11 +85,11 @@ fun RecorderPanel(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
 
     BackHandler { vm.stopPlaying(); onClose() }
     run {
-        Column(Modifier.fillMaxSize().background(Ink).padding(20.dp).verticalScroll(rememberScrollState())) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize().background(Paper).padding(20.dp).verticalScroll(rememberScrollState())) {
+            Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Eyebrow("RT Call Recorder")
-                    Text("Record a call", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    PageTitle("Record a call")
                 }
                 IconButton(onClick = { vm.stopPlaying(); onClose() }) { Icon(Icons.Default.Close, contentDescription = "Close") }
             }
@@ -114,7 +114,7 @@ fun RecorderPanel(vm: ScannerViewModel, state: UiState, onClose: () -> Unit) {
                     onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${rec.lineNumber}"))) },
                     enabled = rec.phones.isNotEmpty(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    colors = rtPrimary()
                 ) { Icon(Icons.Default.Call, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Call the recording line") }
                 if (rec.phones.isEmpty()) Text("Add your mobile number below first.", color = Muted, fontSize = 12.sp)
             }

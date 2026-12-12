@@ -24,6 +24,15 @@ class Session(context: Context) {
         get() = prefs.getString("name", null)
         set(value) = prefs.edit().putString("name", value).apply()
 
+    var email: String?
+        get() = prefs.getString("email", null)
+        set(value) = prefs.edit().apply { if (value == null) remove("email") else putString("email", value) }.apply()
+
+    /** "admin" for staff (back office), "user" for a client. */
+    var role: String?
+        get() = prefs.getString("role", null)
+        set(value) = prefs.edit().apply { if (value == null) remove("role") else putString("role", value) }.apply()
+
     /** PKCE-style verifier for a Google sign-in that is in progress in the browser. */
     var pendingGoogleVerifier: String?
         get() = prefs.getString("google_verifier", null)

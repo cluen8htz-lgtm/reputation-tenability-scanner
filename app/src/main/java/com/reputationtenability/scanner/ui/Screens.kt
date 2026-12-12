@@ -1,6 +1,15 @@
 package com.reputationtenability.scanner.ui
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.browser.customtabs.CustomTabsIntent
 import android.graphics.Bitmap
@@ -12,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,20 +85,41 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
         Box(Modifier.systemBarsPadding().imePadding()) {
             if (state.screen == Screen.Login) {
                 LoginScreen(vm, state)
+            } else if (state.screen == Screen.Camera || state.screen == Screen.Document) {
+                // Full-screen tools: no portal header.
+                if (state.screen == Screen.Camera) {
+                    // The camera stays dark, so its plain text is light.
+                    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color(0xFFF4F4F5)) { CameraScreen(vm, state) }
+                } else DocumentScreen(vm, state)
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f)) {
-                        when (state.screen) {
-                            Screen.Scan -> ScanScreen(vm, state)
-                            Screen.Camera -> CameraScreen(vm, state)
-                            Screen.Document -> DocumentScreen(vm, state)
-                            Screen.Exhibits -> ExhibitsScreen(vm, state)
-                            Screen.Calls -> CallLogScreen(vm, state)
-                            Screen.Workspace -> WorkspaceScreen(vm, state)
-                            Screen.Login -> Unit
+                // The website portal's phone layout: cream header with the badge and a menu that slides in from the right.
+                val drawer = rememberDrawerState(DrawerValue.Closed)
+                val scope = rememberCoroutineScope()
+                BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    ModalNavigationDrawer(
+                        drawerState = drawer, gesturesEnabled = drawer.isOpen, scrimColor = Color.Black.copy(alpha = 0.7f),
+                        drawerContent = {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                PortalMenu(vm, state) { scope.launch { drawer.close() } }
+                            }
+                        }
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Column(Modifier.fillMaxSize().background(Paper)) {
+                                PortalHeader { scope.launch { drawer.open() } }
+                                Box(Modifier.weight(1f)) {
+                                    when (state.screen) {
+                                        Screen.Scan -> ScanScreen(vm, state)
+                                        Screen.Exhibits -> ExhibitsScreen(vm, state)
+                                        Screen.Calls -> CallLogScreen(vm, state)
+                                        Screen.Workspace -> WorkspaceScreen(vm, state)
+                                        else -> Unit
+                                    }
+                                }
+                            }
                         }
                     }
-                    if (state.screen != Screen.Document && state.screen != Screen.Camera) BottomTabs(state.screen, vm::go) { if (!state.busy) vm.startScan(ScanMode.MULTIPLE) }
                 }
             }
             if (state.busy) BusyOverlay(state.busyLabel)
@@ -111,9 +142,16 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
     }
 }
 
+/** The page label: the website's white pill (.page-title .overline). */
 @Composable
 internal fun Eyebrow(text: String) =
-    Text(text.uppercase(), color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+    Text(
+        text.uppercase(), color = Ink, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.3.sp, maxLines = 2,
+        modifier = Modifier.padding(bottom = 12.dp)
+            .background(Color.White, RoundedCornerShape(50))
+            .border(1.dp, Gold.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+    )
 
 @Composable
 private fun BusyOverlay(label: String) {
@@ -121,7 +159,7 @@ private fun BusyOverlay(label: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = Gold)
             Spacer(Modifier.height(16.dp))
-            Text(label, color = Muted)
+            Text(label, color = Color.White)
         }
     }
 }
@@ -217,10 +255,10 @@ fun ScanScreen(vm: ScannerViewModel, state: UiState) {
     val importFiles = rememberImporter(vm)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Scanner")
-                Text("Hi${state.userName?.let { ", $it" } ?: ""}", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("Hi${state.userName?.let { ", $it" } ?: ""}")
                 Text("Version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp)
             }
             TextButton(onClick = { vm.go(Screen.Exhibits) }) { Text("My exhibits") }

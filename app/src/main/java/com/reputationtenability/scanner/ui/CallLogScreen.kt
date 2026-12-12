@@ -37,9 +37,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -87,27 +84,6 @@ private fun combineDateAndTime(dateMillis: Long, hourOfDay: Int, minute: Int): L
     }.timeInMillis
 
 @Composable
-fun BottomTabs(current: Screen, go: (Screen) -> Unit, scan: () -> Unit) {
-    NavigationBar(containerColor = Card) {
-        listOf(
-            Triple(Screen.Scan, "Scan", Icons.Default.Add),
-            Triple(Screen.Exhibits, "Exhibits", Icons.Default.List),
-            Triple(Screen.Calls, "Call log", Icons.Default.Phone),
-            Triple(Screen.Workspace, "Workspace", Icons.Default.Info)
-        ).forEach { (screen, label, icon) ->
-            NavigationBarItem(
-                selected = current == screen || (current == Screen.Document && screen == Screen.Scan),
-                // The Scan tab always opens the camera (it used to do nothing on the Scan screen).
-                onClick = { if (screen == Screen.Scan) scan() else if (current != screen) go(screen) },
-                icon = { Icon(icon, contentDescription = label) },
-                label = { Text(label) },
-                colors = NavigationBarItemDefaults.colors(selectedIconColor = Ink, indicatorColor = Gold, selectedTextColor = Gold)
-            )
-        }
-    }
-}
-
-@Composable
 fun CallLogScreen(vm: ScannerViewModel, state: UiState) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf<CallEntry?>(null) }
@@ -124,13 +100,15 @@ fun CallLogScreen(vm: ScannerViewModel, state: UiState) {
     }
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Eyebrow("Collection calls")
-        Text("Call log", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Nothing is recorded unless you use Record a call. Entries appear on the website's Call log too.", color = Muted, fontSize = 12.sp)
+        Column(Modifier.heroCard()) {
+            Eyebrow("Collection calls")
+            PageTitle("Call log")
+            Text("Nothing is recorded unless you use Record a call. Entries appear on the website's Call log too.", color = Muted, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 10.dp))
+        }
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = { recording = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+            colors = rtPrimary()
         ) { Icon(Icons.Default.Phone, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Record a call") }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

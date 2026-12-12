@@ -51,10 +51,10 @@ fun OperatorPanel(vm: ScannerViewModel, state: UiState, op: Operator) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("The Operator · Pro se litigation agent")
-                Text("The Operator", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("The Operator")
             }
             IconButton(onClick = vm::closeOperator) { Icon(Icons.Default.Close, contentDescription = "Back to exhibits") }
         }
@@ -64,12 +64,12 @@ fun OperatorPanel(vm: ScannerViewModel, state: UiState, op: Operator) {
         )
         Button(
             onClick = vm::exportOperatorBackup, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp),
-            colors = if (op.backupDue) ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink) else ButtonDefaults.outlinedButtonColors()
+            colors = if (op.backupDue) rtPrimary() else ButtonDefaults.outlinedButtonColors()
         ) { Text(if (op.backupDue) "Export JSON backup (records changed)" else "Export JSON backup", maxLines = 1) }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OpTab.values().forEach { t ->
                 val label = when (t) { OpTab.Rules -> "${t.label} (${op.warnings})"; OpTab.Files -> "${t.label} (${op.files.size})"; else -> t.label }
-                if (t == tab) Button(onClick = {}, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text(label, maxLines = 1, fontSize = 12.sp) }
+                if (t == tab) Button(onClick = {}, shape = RoundedCornerShape(10.dp), colors = rtPrimary()) { Text(label, maxLines = 1, fontSize = 12.sp) }
                 else OutlinedButton(onClick = { tab = t }, shape = RoundedCornerShape(10.dp)) { Text(label, maxLines = 1, fontSize = 12.sp) }
             }
         }
@@ -128,7 +128,7 @@ private fun OpFileCard(f: OpFile, vm: ScannerViewModel) {
             Text("Does this also prove concrete injury or actual damages?${if (f.injuryLikely && f.injury == null) " (likely yes)" else ""}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("yes" to "Yes", "no" to "No", "unsure" to "Unsure").forEach { (v, l) ->
-                    if (f.injury == v) Button(onClick = {}, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text(l, maxLines = 1) }
+                    if (f.injury == v) Button(onClick = {}, modifier = Modifier.weight(1f), colors = rtPrimary()) { Text(l, maxLines = 1) }
                     else OutlinedButton(onClick = { vm.answerInjury(f.id, v, if (v == "yes") note else null) }, modifier = Modifier.weight(1f)) { Text(l, maxLines = 1) }
                 }
             }
@@ -137,12 +137,12 @@ private fun OpFileCard(f: OpFile, vm: ScannerViewModel) {
                 if (note != f.injuryNote.orEmpty()) OutlinedButton(onClick = { vm.answerInjury(f.id, "yes", note) }, modifier = Modifier.fillMaxWidth()) { Text("Save injury note") }
             }
             if (f.hintStatute != null) {
-                Column(Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.fillMaxWidth().background(Tint, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Suggested violation row: ${f.hintStatute}", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     OutlinedTextField(basis, { basis = it.take(4000) }, label = { Text(f.hintPrompt ?: "Specific factual basis") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     Button(
                         onClick = { vm.logOperatorViolation(f.id, basis) { basis = "" } }, enabled = basis.trim().length >= 25, modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                        colors = rtPrimary()
                     ) { Text("Log this violation row") }
                 }
             }

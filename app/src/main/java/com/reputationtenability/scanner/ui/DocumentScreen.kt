@@ -162,10 +162,10 @@ fun <T> PillRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (
                 val on = o == selected
                 Surface(
                     onClick = { onSelect(o) }, shape = RoundedCornerShape(50),
-                    color = if (on) Gold else Color.Transparent
+                    color = if (on) Ink else Color.Transparent
                 ) {
                     Text(
-                        label(o), color = if (on) Ink else Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        label(o), color = if (on) Color.White else Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                         fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -200,7 +200,7 @@ fun PresetTabs(selected: Preset, onSelect: (Preset) -> Unit, modifier: Modifier 
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = { onSelect(all[i - 1]) }, enabled = i > 0) {
-            Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous scan type", tint = if (i > 0) Color.White else Line)
+            Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous scan type", tint = if (i > 0) (if (dark) Color.White else Ink) else Line)
         }
         // Equal-width tabs (no scrolling), so all three names always show in full, even on narrow phones.
         Row(Modifier.weight(1f)) {
@@ -221,7 +221,7 @@ fun PresetTabs(selected: Preset, onSelect: (Preset) -> Unit, modifier: Modifier 
             }
         }
         IconButton(onClick = { onSelect(all[i + 1]) }, enabled = i < all.size - 1) {
-            Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next scan type", tint = if (i < all.size - 1) Color.White else Line)
+            Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next scan type", tint = if (i < all.size - 1) (if (dark) Color.White else Ink) else Line)
         }
     }
 }
@@ -229,7 +229,7 @@ fun PresetTabs(selected: Preset, onSelect: (Preset) -> Unit, modifier: Modifier 
 @Composable
 fun RoundIcon(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
     Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = Card, border = BorderStroke(1.dp, Line), modifier = Modifier.size(52.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(24.dp)) }
+        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = description, tint = Ink, modifier = Modifier.size(24.dp)) }
     }
 }
 
@@ -237,9 +237,9 @@ fun RoundIcon(icon: ImageVector, description: String, enabled: Boolean = true, o
 private fun ActionButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(onClick = onClick, enabled = enabled, color = Color.Transparent, modifier = modifier) {
         Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = null, tint = if (enabled) Color.White else Muted, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = if (enabled) Ink else Muted, modifier = Modifier.size(24.dp))
             Spacer(Modifier.height(4.dp))
-            Text(label, fontSize = 12.sp, color = if (enabled) Color.White else Muted, maxLines = 1)
+            Text(label, fontSize = 12.sp, color = if (enabled) Ink else Muted, maxLines = 1)
         }
     }
 }
@@ -313,11 +313,11 @@ fun DocumentScreen(vm: ScannerViewModel, state: UiState) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Surface(onClick = { vm.setPageIndex(current - 1) }, enabled = current > 0, shape = CircleShape, color = Card, modifier = Modifier.size(48.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous page", tint = if (current > 0) Color.White else Line) }
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous page", tint = if (current > 0) Ink else Line) }
             }
             Text("${current + 1}/${pages.size}", fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(horizontal = 22.dp))
             Surface(onClick = { vm.setPageIndex(current + 1) }, enabled = current < pages.size - 1, shape = CircleShape, color = Card, modifier = Modifier.size(48.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next page", tint = if (current < pages.size - 1) Color.White else Line) }
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next page", tint = if (current < pages.size - 1) Ink else Line) }
             }
         }
         Text(

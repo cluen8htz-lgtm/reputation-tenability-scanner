@@ -61,10 +61,10 @@ fun OutputPanel(vm: ScannerViewModel, state: UiState, out: OutputContract) {
     val open = out.deliverables.count { !it.shipped }
     val ready = out.deliverables.count { it.ready && !it.shipped }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Section 13 · THE CHIEF")
-                Text("Output contract", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("Output contract")
             }
             IconButton(onClick = vm::closeOutput) { Icon(Icons.Default.Close, contentDescription = "Back to exhibits") }
         }
@@ -77,7 +77,7 @@ fun OutputPanel(vm: ScannerViewModel, state: UiState, out: OutputContract) {
                     OutTab.Edit -> if (editId != null) "Edit document" else t.label
                     OutTab.Import -> "${t.label} (${out.importable.count { !it.imported }})"
                 }
-                if (t == tab) Button(onClick = {}, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text(label, maxLines = 1, fontSize = 12.sp) }
+                if (t == tab) Button(onClick = {}, shape = RoundedCornerShape(10.dp), colors = rtPrimary()) { Text(label, maxLines = 1, fontSize = 12.sp) }
                 else OutlinedButton(onClick = { if (t == OutTab.Edit && tab != OutTab.Edit) { editId = null; draft = blankDraft }; tab = t }, shape = RoundedCornerShape(10.dp)) { Text(label, maxLines = 1, fontSize = 12.sp) }
             }
         }
@@ -137,7 +137,7 @@ private fun OutDocCard(d: OutDoc, vm: ScannerViewModel, onEdit: () -> Unit) {
             if (!d.shipped) {
                 Button(
                     onClick = { vm.shipOutput(d.id) }, enabled = d.ready, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    colors = rtPrimary()
                 ) { Text(if (d.ready) "Ship it" else "Ship (gates open)") }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit", maxLines = 1) }
@@ -157,7 +157,7 @@ private fun OutEditor(out: OutputContract, d: OutDraft, onChange: (OutDraft) -> 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             out.kinds.forEach { k ->
                 val short = k.label.substringBefore(" (")
-                if (d.kind == k.value) Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text(short, maxLines = 1, fontSize = 12.sp) }
+                if (d.kind == k.value) Button(onClick = {}, colors = rtPrimary()) { Text(short, maxLines = 1, fontSize = 12.sp) }
                 else OutlinedButton(onClick = { onChange(d.copy(kind = k.value)) }) { Text(short, maxLines = 1, fontSize = 12.sp) }
             }
         }
@@ -178,7 +178,7 @@ private fun OutEditor(out: OutputContract, d: OutDraft, onChange: (OutDraft) -> 
             Checkbox(d.truthAttested, { onChange(d.copy(truthAttested = it)) })
             Text("Every fact is true and personally known to me; nothing was manufactured. (Asked again after every edit.)", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
-        Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Save and check") }
+        Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = rtPrimary()) { Text("Save and check") }
     }
 }
 

@@ -81,10 +81,10 @@ fun CaselawPanel(vm: ScannerViewModel, state: UiState, bank: CaselawBank) {
     var deleting by remember { mutableStateOf<CaselawEntry?>(null) }
     var reviewing by remember { mutableStateOf<CaselawEntry?>(null) }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Case-law bank · Stage 09")
-                Text("Case-law bank", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("Case-law bank")
             }
             IconButton(onClick = vm::closeCaselaw) { Icon(Icons.Default.Close, contentDescription = "Back to exhibits") }
         }
@@ -96,7 +96,7 @@ fun CaselawPanel(vm: ScannerViewModel, state: UiState, bank: CaselawBank) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ClTab.values().forEach { t ->
                 val label = when (t) { ClTab.Bank -> "${t.label} (${bank.entries.size})"; ClTab.Attached -> "${t.label} (${bank.uses.size})"; else -> t.label }
-                if (t == tab) Button(onClick = {}, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text(label, maxLines = 1, fontSize = 12.sp) }
+                if (t == tab) Button(onClick = {}, shape = RoundedCornerShape(10.dp), colors = rtPrimary()) { Text(label, maxLines = 1, fontSize = 12.sp) }
                 else OutlinedButton(onClick = { tab = t }, shape = RoundedCornerShape(10.dp)) { Text(label, maxLines = 1, fontSize = 12.sp) }
             }
         }
@@ -104,7 +104,7 @@ fun CaselawPanel(vm: ScannerViewModel, state: UiState, bank: CaselawBank) {
             when (tab) {
                 ClTab.Bank -> {
                     item {
-                        Button(onClick = { edit = ClEdit(null, false) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) {
+                        Button(onClick = { edit = ClEdit(null, false) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(), colors = rtPrimary()) {
                             Icon(Icons.Default.Add, contentDescription = null); Text("  Add an opinion")
                         }
                     }
@@ -191,7 +191,7 @@ fun CaselawPanel(vm: ScannerViewModel, state: UiState, bank: CaselawBank) {
 
 @Composable
 private fun PickRow(title: String, p: CaselawPick?) {
-    Column(Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().background(Tint, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(if (p == null) "$title: none in the bank yet" else "$title · ${p.weight}", color = if (p == null) Muted else Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         if (p != null) {
             Text(p.cite, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -230,7 +230,7 @@ private fun EntryCard(e: CaselawEntry, vm: ScannerViewModel, onEdit: () -> Unit,
                 OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit draft", maxLines = 1) }
                 Button(
                     onClick = onReview, enabled = e.missing.isEmpty(), modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    colors = rtPrimary()
                 ) { Text("Mark reviewed", maxLines = 1) }
             }
             if (e.reviewed && e.supersededById == null) OutlinedButton(onClick = onCorrect, modifier = Modifier.fillMaxWidth()) { Text("Add a correction (locked)", maxLines = 1) }
@@ -259,7 +259,7 @@ private fun AttachForm(bank: CaselawBank, vm: ScannerViewModel) {
                     OutlinedTextField(because, { because = it.take(500) }, label = { Text("Use here because (one line)") }, modifier = Modifier.fillMaxWidth())
                     Button(
                         onClick = { val e = entry; val x = exhibitId; if (e != null && x != null) vm.attachPrecedent(e.id, quoteIndex, x, because) { because = "" } else vm.showError("Pick an entry and an exhibit.") },
-                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), colors = rtPrimary()
                     ) { Text("Attach") }
                 }
             }
@@ -391,7 +391,7 @@ private fun CaselawForm(bank: CaselawBank, edit: ClEdit, onCancel: () -> Unit, o
                     }))
                 if (edit.correction && b != null) o.put("supersedesId", b.id)
                 onSave(o)
-            }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Save draft") }
+            }, modifier = Modifier.weight(1f), colors = rtPrimary()) { Text("Save draft") }
         }
     }
 }

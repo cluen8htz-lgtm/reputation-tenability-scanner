@@ -121,10 +121,10 @@ fun ProofOfServicePanel(vm: ScannerViewModel, state: UiState, reg: ServiceRegist
     val pickProof = rememberProofPicker(vm)
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Billing-error file")
-                Text("Proof of service", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("Proof of service")
             }
             IconButton(onClick = vm::closeService) { Icon(Icons.Default.Close, contentDescription = "Back to exhibits") }
         }
@@ -132,7 +132,7 @@ fun ProofOfServicePanel(vm: ScannerViewModel, state: UiState, reg: ServiceRegist
         Spacer(Modifier.height(10.dp))
         Button(
             onClick = { adding = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+            colors = rtPrimary()
         ) { Icon(Icons.Default.Add, contentDescription = null); Text("  Log a certified letter") }
         Spacer(Modifier.height(10.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {

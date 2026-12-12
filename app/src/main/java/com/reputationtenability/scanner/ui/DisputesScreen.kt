@@ -77,10 +77,10 @@ fun DisputesPanel(vm: ScannerViewModel, state: UiState, center: DisputeCenter) {
 
     var deleting by remember { mutableStateOf<DisputeCase?>(null) }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Dispute Center · Stage 03")
-                Text("Disputes", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("Disputes")
             }
             IconButton(onClick = vm::closeDisputes) { Icon(Icons.Default.Close, contentDescription = "Back to exhibits") }
         }
@@ -91,7 +91,7 @@ fun DisputesPanel(vm: ScannerViewModel, state: UiState, center: DisputeCenter) {
                     modifier = Modifier.fillMaxWidth().background(Bad.copy(alpha = 0.1f), RoundedCornerShape(8.dp)).padding(10.dp))
             }
             item {
-                Button(onClick = { creating = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) {
+                Button(onClick = { creating = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(), colors = rtPrimary()) {
                     Icon(Icons.Default.Add, contentDescription = null); Text("  New dispute")
                 }
             }
@@ -132,7 +132,7 @@ private fun DisputeCard(d: DisputeCase, center: DisputeCenter, vm: ScannerViewMo
             if (!hasDirect) {
                 Button(
                     onClick = { vm.addDisputeRound(d.id, "furnisher_direct") }, enabled = d.gateOpen, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    colors = rtPrimary()
                 ) { Text(if (d.gateOpen) "Start the furnisher direct dispute" else "Furnisher dispute locked (bureau first)", maxLines = 1) }
                 if (!d.gateOpen) Text(d.gateMissing.joinToString(" "), color = Muted, fontSize = 11.sp)
             } else {
@@ -161,7 +161,7 @@ private fun RoundCard(r: DisputeRound, d: DisputeCase, center: DisputeCenter, vm
     var dates by remember { mutableStateOf(false) }
     val accent = when { r.overdue -> Bad; r.result == "deleted" || r.result == "corrected" -> Good; r.mailedDate != null -> Gold; else -> Muted }
     val patch = { o: JSONObject -> vm.patchDisputeRound(r.id, o) }
-    Column(Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().background(Tint, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(r.label, fontWeight = FontWeight.SemiBold)
         Text(
             listOfNotNull(if (r.approved) "Approved" else "Not approved", r.mailedDate?.let { "mailed $it" }, r.deliveredDate?.let { "delivered $it" }, r.resultLabel).joinToString(" · "),
@@ -177,7 +177,7 @@ private fun RoundCard(r: DisputeRound, d: DisputeCase, center: DisputeCenter, vm
         if (r.mailedDate == null) {
             Button(
                 onClick = { patch(JSONObject().put("approved", !r.approved)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
-                colors = if (r.approved) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                colors = if (r.approved) ButtonDefaults.outlinedButtonColors() else rtPrimary()
             ) { Text(if (r.approved) "Unapprove" else "I reviewed it: approve this packet", maxLines = 1) }
         }
         if (r.approved) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -333,7 +333,7 @@ private fun DisputeForm(center: DisputeCenter, existing: DisputeCase?, onCancel:
                     }))
                     .put("exhibitIds", JSONArray(exhibits.toList()))
                 onSave(o)
-            }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Save") }
+            }, modifier = Modifier.weight(1f), colors = rtPrimary()) { Text("Save") }
         }
     }
 }

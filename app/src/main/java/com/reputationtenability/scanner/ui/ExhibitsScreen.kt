@@ -109,10 +109,10 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
         return
     }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heroCard(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Billing-error file")
-                Text("My exhibits", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                PageTitle("My exhibits")
             }
             TextButton(onClick = { vm.go(Screen.Scan) }) { Text("Scan") }
         }
@@ -123,38 +123,38 @@ fun ExhibitsScreen(vm: ScannerViewModel, state: UiState) {
             OutlinedButton(onClick = vm::loadExhibitList, enabled = state.exhibits.isNotEmpty()) { Text("List of exhibits") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
-            OutlinedButton(onClick = vm::openViolations, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
-                Text("Violation log", color = Gold, maxLines = 1)
+            OutlinedButton(onClick = vm::openViolations, modifier = Modifier.weight(1f), border = BorderStroke(1.5.dp, Ink)) {
+                Text("Violation log", color = Ink, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
-            OutlinedButton(onClick = vm::openService, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
-                Text("Proof of service", color = Gold, maxLines = 1)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
-            OutlinedButton(onClick = vm::openIntake, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
-                Text("Case intake", color = Gold, maxLines = 1)
-            }
-            OutlinedButton(onClick = vm::openAudit, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
-                Text("Credit audit", color = Gold, maxLines = 1)
+            OutlinedButton(onClick = vm::openService, modifier = Modifier.weight(1f), border = BorderStroke(1.5.dp, Ink)) {
+                Text("Proof of service", color = Ink, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
-            OutlinedButton(onClick = vm::openDisputes, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
-                Text("Dispute Center", color = Gold, maxLines = 1)
+            OutlinedButton(onClick = vm::openIntake, modifier = Modifier.weight(1f), border = BorderStroke(1.5.dp, Ink)) {
+                Text("Case intake", color = Ink, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
-            OutlinedButton(onClick = vm::openCaselaw, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Gold)) {
-                Text("Case-law bank", color = Gold, maxLines = 1)
+            OutlinedButton(onClick = vm::openAudit, modifier = Modifier.weight(1f), border = BorderStroke(1.5.dp, Ink)) {
+                Text("Credit audit", color = Ink, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+            OutlinedButton(onClick = vm::openDisputes, modifier = Modifier.weight(1f), border = BorderStroke(1.5.dp, Ink)) {
+                Text("Dispute Center", color = Ink, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+            OutlinedButton(onClick = vm::openCaselaw, modifier = Modifier.weight(1f), border = BorderStroke(1.5.dp, Ink)) {
+                Text("Case-law bank", color = Ink, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
         }
         Button(
             onClick = vm::openOperator, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+            colors = rtPrimary()
         ) { Text("The Operator: check my file", maxLines = 1) }
-        OutlinedButton(onClick = vm::openOutput, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
-            Text("Output contract: ready to ship?", color = Gold, maxLines = 1)
+        OutlinedButton(onClick = vm::openOutput, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.5.dp, Ink)) {
+            Text("Output contract: ready to ship?", color = Ink, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
-        OutlinedButton(onClick = vm::openTemplates, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.dp, Gold)) {
-            Text("Template revision: lock my template", color = Gold, maxLines = 1)
+        OutlinedButton(onClick = vm::openTemplates, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), border = BorderStroke(1.5.dp, Ink)) {
+            Text("Template revision: lock my template", color = Ink, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         Spacer(Modifier.height(12.dp))
         if (state.exhibits.isEmpty() && !state.busy) {
