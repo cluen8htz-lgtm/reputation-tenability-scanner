@@ -184,6 +184,21 @@ data class CaselawBank(
     val circuits: List<String>, val footer: String
 )
 
+/** Collector Mail: a connected mailbox, one saved email, and one screening finding. Mirrors /api/mobile/collector-mail. */
+data class MailAccount(val id: Int, val provider: String, val address: String, val status: String, val lastSyncAt: String?, val lastError: String?)
+data class MailMessage(
+    val id: Int, val subject: String, val fromAddress: String, val sentAt: String?, val senderType: String,
+    val possibleIssues: Int, val reviewItems: Int, val screened: Boolean
+)
+data class ImapPreset(val key: String, val label: String, val host: String, val port: Int, val note: String)
+data class MailOverview(val accounts: List<MailAccount>, val messages: List<MailMessage>, val imapPresets: List<ImapPreset>, val gmail: Boolean, val outlook: Boolean)
+data class MailFinding(
+    val title: String, val status: String, val confidence: String, val explanation: String, val evidence: List<String>,
+    val citations: List<String>, val suitDeadline: String?
+)
+data class MailDetail(val message: MailMessage, val sha256: String, val capturedAt: String?, val findings: List<MailFinding>, val reasons: List<String>)
+data class MailSyncResult(val captured: Int, val duplicates: Int)
+
 /** A collection-call note in the portal's Call log (same record the website shows). Never audio. */
 data class CallEntry(
     val id: Int,
@@ -884,6 +899,56 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
         .put("notes", notes ?: "")
 
     private fun JSONObject.body() = toString().toRequestBody("application/json".toMediaType())
+
+    // ── Collector Mail ────────────────────────────────────────────────────────────────────────────────────────
+    private fun org.json.JSONArray?.strings(): List<String> = (0 until (this?.length() ?: 0)).map { this!!.getString(it) }
+
+    private fun JSONObject.toMailMessage() = MailMessage(
+        id = getInt("id"), subject = optString("subject"), fromAddress = optString("fromAddress"), sentAt = str("sentAt"), senderType = optString("senderType", "unknown"),
+        possibleIssues = optInt("possibleIssues"), reviewItems = optInt("reviewItems"), screened = optBoolean("screened")
+    )
+
+    suspend fun mailOverview(token: String): MailOverview {
+        val j = call(authed("/api/mobile/collector-mail", token).build())
+        val accounts = j.optJSONArray("accounts").objs().map { MailAccount(it.getInt("id"), it.optString("provider"), it.optString("address"), it.optString("status"), it.str("lastSyncAt"), it.str("lastError")) }
+        val presets = j.optJSONArray("imapPresets").objs().map { ImapPreset(it.optString("key"), it.optString("label"), it.optString("host"), it.optInt("port", 993), it.optString("note")) }
+        val providers = j.optJSONObject("providers")
+        return MailOverview(accounts, j.optJSONArray("messages").objs().map { it.toMailMessage() }, presets, providers?.optBoolean("gmail") == true, providers?.optBoolean("outlook") == true)
+    }
+
+    suspend fun mailDetail(token: String, id: Int): MailDetail {
+        val j = call(authed("/api/mobile/collector-mail/messages/$id", token).build())
+        val findings = j.optJSONArray("findings").objs().map {
+            MailFinding(
+                title = it.optString("title"), status = it.optString("status"), confidence = it.optString("confidence"), explanation = it.optString("explanation"),
+                evidence = it.optJSONArray("evidence").strings(), citations = it.optJSONArray("citations").strings(),
+                suitDeadline = it.optJSONObject("limitation")?.str("deadline")
+            )
+        }
+        return MailDetail(j.toMailMessage(), j.optString("sha256"), j.str("capturedAt"), findings, j.optJSONArray("detectReasons").strings())
+    }
+
+    /** Saves an .eml exactly as chosen. Returns true when it was already saved. */
+    suspend fun mailUpload(token: String, file: File, fileName: String): Boolean {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName, file.asRequestBody("message/rfc822".toMediaType()))
+            .build()
+        return call(authed("/api/mobile/collector-mail/upload", token).post(body).build()).optBoolean("duplicate")
+    }
+
+    suspend fun mailConnectImap(token: String, host: String, port: Int, username: String, password: String) {
+        val body = JSONObject().put("host", host).put("port", port).put("username", username).put("password", password)
+        call(authed("/api/mobile/collector-mail/imap", token).post(body.body()).build())
+    }
+
+    suspend fun mailSync(token: String, accountId: Int): MailSyncResult {
+        val j = call(authed("/api/mobile/collector-mail/accounts/$accountId/sync", token).post("{}".toRequestBody("application/json".toMediaType())).build())
+        return MailSyncResult(j.optInt("captured"), j.optInt("duplicates"))
+    }
+
+    suspend fun mailDisconnect(token: String, accountId: Int) {
+        call(authed("/api/mobile/collector-mail/accounts/$accountId", token).delete().build())
+    }
 
     suspend fun calls(token: String): List<CallEntry> {
         val arr = call(authed("/api/mobile/calls", token).build()).getJSONArray("calls")
