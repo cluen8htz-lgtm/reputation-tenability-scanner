@@ -2,6 +2,8 @@
 
 Scan credit-card statements and related documents with the phone camera and file them straight into the client's **billing-error (FCBA) exhibit file** in the Reputation Tenability portal. Each upload becomes the next labeled exhibit (Exhibit A, B, C…) and appears immediately on the website's Billing error page.
 
+**Download:** [RT-Scanner.apk (latest release)](https://github.com/cluen8htz-lgtm/reputation-tenability-scanner/releases/latest/download/RT-Scanner.apk). Open the link on the phone and allow installs from the browser when asked. Android 7.0 or newer.
+
 ## What it does
 1. **Sign in** with the same username or email and password as the website. The token is stored with Android's hardware-backed encrypted storage.
 2. **Scan** with Google's ML Kit document scanner: automatic edge detection, perspective correction, cleanup, multi-page, gallery import. No camera permission is needed.
