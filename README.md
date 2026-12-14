@@ -11,7 +11,32 @@ Scan credit-card statements and related documents with the phone camera and file
 4. **Label it:** exhibit category, billing cycle, and whether it's the first statement on the account.
 5. **Upload** to `POST /api/mobile/fcba/exhibits`. A receipt shows "Filed as Exhibit C…". If Claude is configured on the portal, the statement is read and screened automatically.
 6. **My exhibits** lists everything filed, with analysis status and screening score.
-7. **Collector emails** (side menu) shows the debt-collector emails saved in the portal and what each may break under the FDCPA, Regulation F and Florida law. Add an `.eml` file from the phone, or connect a Titan, Yahoo or other IMAP mailbox (Titan: turn on third-party app access in Titan webmail first). Gmail and Outlook, the case facts form and the evidence packet are on the website. Setup and details: the portal's `docs/COLLECTOR-MAIL.md`.
+7. **Collector emails** (side menu): saved debt-collector emails and what each may break. See [Collector Mail](#collector-mail) below.
+
+## Collector Mail
+The **Collector emails** screen shows the same saved emails and findings as the website's Collector emails page. Each collection email is kept exactly as received with a SHA-256 fingerprint, then checked against the FDCPA, Regulation F and Florida's collection law. Findings are flags for an attorney to review, not legal advice. Nothing is ever sent, deleted or changed in the mailbox.
+
+**Before it works:** the portal must be deployed with Collector Mail (portal PR #130). Until then the screen shows a load error.
+
+**On the screen**
+* The list shows connected mailboxes, then each saved email with its subject, sender, date, and counts of possible issues and items to review. Tap an email to see each finding with its status (possible issue or needs review), confidence, quoted evidence, legal citations and estimated deadline to sue, plus the email's SHA-256 fingerprint.
+* **Add an .eml:** save the email as an `.eml` file on the phone (for example with the mail app's download or "save as" option), tap the button and pick the file (up to 30 MB). The app reports "Email saved and screened." or "You already have that exact email."
+* **Connect Titan / IMAP:** choose a provider and the server and port fill in, then enter the full email address and the password or app password. The login is tested before anything is saved, and the password is stored encrypted on the portal.
+
+  | Provider | Server | Port |
+  |---|---|---|
+  | Titan Email | `imap.titan.email` | 993 |
+  | Titan Email (EU) | `imap0101.titan.email` | 993 |
+  | GoDaddy Professional Email (Titan) | `imap.secureserver.net` | 993 |
+  | Yahoo Mail | `imap.mail.yahoo.com` (needs a Yahoo app password) | 993 |
+  | Other | ask the provider | 993 |
+
+  Titan: turn on third-party app access in Titan webmail first, or the login is refused.
+* Each mailbox card has **Check now** (reports how many new collector emails were saved) and **Disconnect** (removes the saved login; emails already saved stay). The portal also checks connected mailboxes every hour.
+
+**On the website only:** connecting Gmail or Outlook, the "My facts" form (opt-out, dispute, attorney and limitation dates), setting the sender type, the integrity check and the evidence packet download.
+
+Full setup, the rules and the evidence packet: the portal's [`docs/COLLECTOR-MAIL.md`](https://github.com/cluen8htz-lgtm/REPUTATION-TENABILITY-CONSUMER-PORTAL/blob/main/docs/COLLECTOR-MAIL.md).
 
 ## Build
 - Android Studio (Ladybug or newer): **Open** this folder → Run.
