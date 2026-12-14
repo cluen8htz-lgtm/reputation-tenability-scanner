@@ -113,6 +113,7 @@ fun AppRoot(vm: ScannerViewModel, state: UiState) {
                                         Screen.Scan -> ScanScreen(vm, state)
                                         Screen.Exhibits -> ExhibitsScreen(vm, state)
                                         Screen.Calls -> CallLogScreen(vm, state)
+                                        Screen.CollectorMail -> CollectorMailScreen(vm, state)
                                         Screen.Workspace -> WorkspaceScreen(vm, state)
                                         else -> Unit
                                     }

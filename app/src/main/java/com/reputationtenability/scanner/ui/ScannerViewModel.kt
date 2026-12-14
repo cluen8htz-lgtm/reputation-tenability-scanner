@@ -15,6 +15,8 @@ import androidx.lifecycle.viewModelScope
 import com.reputationtenability.scanner.data.ApiException
 import com.reputationtenability.scanner.data.TwoFactorRequired
 import com.reputationtenability.scanner.data.CallEntry
+import com.reputationtenability.scanner.data.MailDetail
+import com.reputationtenability.scanner.data.MailOverview
 import com.reputationtenability.scanner.data.Category
 import com.reputationtenability.scanner.data.ServiceRegister
 import com.reputationtenability.scanner.data.Audit
@@ -55,7 +57,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Screen { Login, Scan, Camera, Document, Exhibits, Calls, Workspace }
+enum class Screen { Login, Scan, Camera, Document, Exhibits, Calls, Workspace, CollectorMail }
 
 enum class ScanMode(val label: String, val pageLimit: Int) { SINGLE("Single page", 1), MULTIPLE("Multiple pages", 20) }
 
@@ -122,6 +124,9 @@ data class UiState(
     val receipt: FiledExhibit? = null,
     val exhibits: List<Exhibit> = emptyList(),
     val calls: List<CallEntry> = emptyList(),
+    /** Collector Mail: mailboxes and saved emails, and the email open on screen. */
+    val mail: MailOverview? = null,
+    val mailDetail: MailDetail? = null,
     val phoneCalls: List<PhoneCall>? = null,
     val recorder: RecorderState? = null,
     /** Complaint-ready list + case names, shown in the Exhibits tab. */
@@ -198,6 +203,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(screen = screen, error = null, proofTarget = if (screen == Screen.Camera || screen == Screen.Document) it.proofTarget else null) }
         if (screen == Screen.Exhibits) refreshExhibits()
         if (screen == Screen.Calls) refreshCalls()
+        if (screen == Screen.CollectorMail) refreshMail()
         if (screen == Screen.Workspace && _state.value.workspace == null) loadWorkspace()
     }
 
@@ -495,6 +501,53 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         player?.release()
         ocrService.close()
         super.onCleared()
+    }
+
+    // ── Collector Mail (same records as the website's Collector emails page) ──────────────────────────────────
+    fun refreshMail() {
+        val token = session.token ?: return logout()
+        launchBusy("Loading collector emails…") { _state.update { it.copy(mail = api.mailOverview(token)) } }
+    }
+
+    fun openMailMessage(id: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Opening…") { _state.update { it.copy(mailDetail = api.mailDetail(token, id)) } }
+    }
+
+    fun closeMailMessage() = _state.update { it.copy(mailDetail = null) }
+
+    /** Saves an .eml the person picked. Nothing is changed in the file; the portal fingerprints and screens it. */
+    fun uploadEml(file: java.io.File, name: String) {
+        val token = session.token ?: return logout()
+        launchBusy("Saving email…") {
+            val duplicate = api.mailUpload(token, file, name)
+            _state.update { it.copy(mail = api.mailOverview(token), notice = if (duplicate) "You already have that exact email." else "Email saved and screened.") }
+        }
+    }
+
+    fun connectImap(host: String, port: Int, username: String, password: String, onDone: () -> Unit) {
+        val token = session.token ?: return logout()
+        launchBusy("Testing the login…") {
+            api.mailConnectImap(token, host, port, username, password)
+            _state.update { it.copy(mail = api.mailOverview(token), notice = "Mailbox connected. Collector emails are being collected.") }
+            onDone()
+        }
+    }
+
+    fun syncMail(accountId: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Checking the mailbox…") {
+            val r = api.mailSync(token, accountId)
+            _state.update { it.copy(mail = api.mailOverview(token), notice = "${r.captured} new collector email(s); ${r.duplicates} already saved.") }
+        }
+    }
+
+    fun disconnectMail(accountId: Int) {
+        val token = session.token ?: return logout()
+        launchBusy("Disconnecting…") {
+            api.mailDisconnect(token, accountId)
+            _state.update { it.copy(mail = api.mailOverview(token)) }
+        }
     }
 
     // ── Call log (synced to the portal's Call log page) ──────────────────

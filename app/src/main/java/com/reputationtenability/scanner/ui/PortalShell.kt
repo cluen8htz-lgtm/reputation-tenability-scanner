@@ -135,6 +135,7 @@ val PORTAL_PAGES = listOf(
     PortalPage("Template revision", PortalIcons.FilePen, { it.screen == Screen.Exhibits && it.templates != null }, { it.go(Screen.Exhibits); it.openTemplates() }),
     PortalPage("Output contract", PortalIcons.ShieldCheck, { it.screen == Screen.Exhibits && it.output != null && it.templates == null }, { it.go(Screen.Exhibits); it.openOutput() }),
     PortalPage("Call log", PortalIcons.PhoneCall, { it.screen == Screen.Calls }, { it.go(Screen.Calls) }),
+    PortalPage("Collector emails", PortalIcons.FileSearch, { it.screen == Screen.CollectorMail }, { it.go(Screen.CollectorMail) }),
     PortalPage("Litigation Counsel workspace", PortalIcons.Library, { it.screen == Screen.Workspace }, { it.go(Screen.Workspace) }),
 )
 
@@ -147,6 +148,7 @@ val CLIENT_PAGES = listOf(
     PortalPage("Client intake", PortalIcons.UserRound, web = "/portal/intake"),
     PortalPage("My lawsuit", PortalIcons.Landmark, web = "/portal/lawsuit"),
     PortalPage("Call log", PortalIcons.PhoneCall, { it.screen == Screen.Calls }, { it.go(Screen.Calls) }),
+    PortalPage("Collector emails", PortalIcons.FileSearch, { it.screen == Screen.CollectorMail }, { it.go(Screen.CollectorMail) }),
     PortalPage("Learn", PortalIcons.BookOpen, web = "/portal/learn"),
     PortalPage("Video classes", PortalIcons.Video, web = "/portal/videos"),
     PortalPage("Account", PortalIcons.KeyRound, web = "/portal/account"),
