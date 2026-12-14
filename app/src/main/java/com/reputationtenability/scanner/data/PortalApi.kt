@@ -901,7 +901,6 @@ class PortalApi(private val baseUrl: String = BuildConfig.PORTAL_URL.trimEnd('/'
     private fun JSONObject.body() = toString().toRequestBody("application/json".toMediaType())
 
     // ── Collector Mail ────────────────────────────────────────────────────────────────────────────────────────
-    private fun org.json.JSONArray?.strings(): List<String> = (0 until (this?.length() ?: 0)).map { this!!.getString(it) }
 
     private fun JSONObject.toMailMessage() = MailMessage(
         id = getInt("id"), subject = optString("subject"), fromAddress = optString("fromAddress"), sentAt = str("sentAt"), senderType = optString("senderType", "unknown"),
